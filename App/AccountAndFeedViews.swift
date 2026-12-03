@@ -1,4 +1,5 @@
 import SwiftUI
+import Security
 import ProstoTokBackend
 
 struct AccountSession: Codable {
