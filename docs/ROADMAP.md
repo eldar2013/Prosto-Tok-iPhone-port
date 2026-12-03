@@ -30,13 +30,13 @@ The first audit is documented in [ANDROID_AUDIT.md](ANDROID_AUDIT.md). It is pin
 - [ ] Add an Xcode iOS application target.
 - [ ] Add app lifecycle and navigation composition.
 - [ ] Add design system and localization foundation.
-- [ ] Add typed settings storage and migration tests.
+- [x] Add typed feed settings storage and feed-filter unit tests.
 - [ ] Add CI for build and unit tests on macOS.
 
 ## Phase 3: Core user experience
 
 - [ ] Implement user-authorized media selection.
-- [ ] Implement feed UI and playback lifecycle.
+- [ ] Implement feed UI and playback lifecycle. (Filter engine implemented; feed screen/player integration remains.)
 - [ ] Implement profile and avatar presentation.
 - [ ] Implement settings UI and matching semantics for supported features.
 - [ ] Add accessibility and performance tests.
@@ -59,3 +59,14 @@ The first audit is documented in [ANDROID_AUDIT.md](ANDROID_AUDIT.md). It is pin
 ## Working rule
 
 Do not start a feature from its name alone. First establish how it behaves on Android, whether it is enabled in the current APK build, which parts are MargyT upstream, which parts are Prosto Tok changes, and what iOS can legitimately reproduce.
+
+
+## Implementation progress (2026-12-03)
+
+- [x] Add typed feed-filter settings model.
+- [x] Implement deterministic filtering for ads, LIVE, photos, videos, author IDs, card types, and post age.
+- [x] Preserve own posts, stories, unknown content, and undated entries where Android semantics require pass-through.
+- [x] Add native persistent SwiftUI feed settings screen.
+- [x] Add unit tests for the first filter behavior slice.
+- [ ] Add the Xcode app target and host the settings screen in app navigation.
+- [ ] Connect the filter engine to an app-owned feed data source and AVPlayer feed cells.
