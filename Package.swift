@@ -13,7 +13,8 @@ let package = Package(
         .library(name: "ProstoTokMedia", targets: ["ProstoTokMedia"]),
         .library(name: "ProstoTokFeed", targets: ["ProstoTokFeed"]),
         .library(name: "ProstoTokProfile", targets: ["ProstoTokProfile"]),
-        .library(name: "ProstoTokSettings", targets: ["ProstoTokSettings"])
+        .library(name: "ProstoTokSettings", targets: ["ProstoTokSettings"]),
+        .library(name: "ProstoTokBackend", targets: ["ProstoTokBackend"])
     ],
     targets: [
         .target(name: "ProstoTokCore"),
@@ -22,6 +23,7 @@ let package = Package(
         .target(name: "ProstoTokFeed", dependencies: ["ProstoTokCore", "ProstoTokDesignSystem", "ProstoTokMedia"]),
         .target(name: "ProstoTokProfile", dependencies: ["ProstoTokCore", "ProstoTokDesignSystem"]),
         .target(name: "ProstoTokSettings", dependencies: ["ProstoTokCore", "ProstoTokDesignSystem"]),
+        .target(name: "ProstoTokBackend"),
         .testTarget(name: "ProstoTokCoreTests", dependencies: ["ProstoTokCore", "ProstoTokFeed"])
     ]
 )
