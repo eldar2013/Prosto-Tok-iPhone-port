@@ -80,11 +80,12 @@ The feed hook routes native feed-list access through Prosto Tok filtering. The i
 - Hide LIVE rooms.
 - Hide photo-mode posts.
 - Hide ordinary videos.
-- Exclude selected authors/cards through the tag/blocking logic.
+- Exclude selected authors and recommendation-card types through `FeedBlacklist.java` (bounded to 50 author UIDs and 32 card types in the inspected implementation).
+- Exclude posts older than a selected relative age through `FeedDates.java`: off, 6, 12, 24, 48, 72, 120 or 168 hours.
 
-The feed filter preserves the user's own posts. Unknown/unrecognized feed items are passed through rather than aggressively removed. The suggestions filter key is currently explicitly disabled in code, despite old settings-key remnants.
+The feed filter preserves the user's own posts. Unknown/unrecognized feed items are passed through rather than aggressively removed. Stories are explicitly not filtered in `Feed.without()`. Hashtag matching code exists in `Tags.java`, but `Tags.isEnabled()` currently returns false unconditionally, so hashtag blocking is dormant at this revision. A legacy suggestions preference is still read by the feed filter, but no current control for it was found in the inspected Prosto Tok home/settings path; treat it as an unresolved legacy behavior, not a confirmed user-facing feature.
 
-Do not assume every filter is on by default. Defaults and UI controls must be read from the exact settings implementation before porting.
+Do not assume every filter is on by default. The basic page defaults switches off unless stored otherwise; date filtering defaults to off. Record actual persisted settings and device behavior before porting.
 
 ### Offline download choices and saved comments
 
@@ -181,7 +182,7 @@ The current settings UI exposes five selectable masks from `AvatarShape.ALL`: ci
 
 - Record every reachable settings control, default, account scope, and persistence key; the first pass above is a navigation map, not a complete settings specification.
 - Trace the enabled rewrite paths to their exact TikTok methods for the target APK version.
-- Inspect `Tags.java` and all feed-filter UI/persistence details.
+- Finish tracing `FeedBlacklist.java`, legacy suggestions preferences, and all feed-filter UI/persistence details.
 - Verify avatar mask, spin and story-ring behavior on a real Android device; reconcile `burst` handling and bitmap draw hooks.
 - Inspect the current working-branch build workflow and most recent successful APK artifact/log.
 - Compare the current vendored MargyT source snapshot with its upstream source revision and separate upstream behavior from Prosto Tok modifications.
