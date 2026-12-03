@@ -46,11 +46,15 @@ public struct ProstoTokSettingsView: View {
                 Section {
                     TextField("ID авторов через запятую", text: $blockedAuthorIDs, axis: .vertical)
                         .lineLimit(2...4)
+#if os(iOS)
                         .textInputAutocapitalization(.never)
+#endif
                         .autocorrectionDisabled()
                     TextField("Типы карточек через запятую", text: $blockedCardTypes, axis: .vertical)
                         .lineLimit(2...4)
+#if os(iOS)
                         .textInputAutocapitalization(.never)
+#endif
                         .autocorrectionDisabled()
                 } header: {
                     Text("Дополнительные исключения")
