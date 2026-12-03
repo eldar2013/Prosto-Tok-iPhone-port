@@ -38,7 +38,9 @@ public struct ProstoTokPost: Decodable, Identifiable, Sendable {
     }
 }
 
-/// Supabase Auth + PostgREST adapter. The anon key is public; database RLS is mandatory.
+private struct StorageUploadResponse: Decodable { let Key: String? }
+
+/// Supabase Auth + PostgREST + Storage adapter. The anon key is public; database RLS is mandatory.
 public struct ProstoTokBackend: Sendable {
     private let configuration: SupabaseConfiguration
     private let session: URLSession
@@ -71,6 +73,35 @@ public struct ProstoTokBackend: Sendable {
         )
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         return try await send(request)
+    }
+
+
+    public func uploadMedia(data: Data, fileName: String, contentType: String, userID: UUID, accessToken: String) async throws -> URL {
+        let safeName = fileName.replacingOccurrences(of: "/", with: "_")
+        let objectPath = "\(userID.uuidString)/\(UUID().uuidString)-\(safeName)"
+        var request = makeRequest(path: "storage/v1/object/post-media/\(objectPath)", method: "POST")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        request.setValue("true", forHTTPHeaderField: "x-upsert")
+        request.httpBody = data
+        let _: StorageUploadResponse = try await send(request)
+        return configuration.projectURL.appending(path: "storage/v1/object/public/post-media/\(objectPath)")
+    }
+
+    public func createPost(caption: String, mediaURL: URL, mediaType: String, userID: UUID, accessToken: String) async throws -> ProstoTokPost {
+        var request = makeRequest(path: "rest/v1/posts?select=id,author_id,caption,media_url,media_type,created_at", method: "POST")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("return=representation", forHTTPHeaderField: "Prefer")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "author_id": userID.uuidString,
+            "caption": caption,
+            "media_url": mediaURL.absoluteString,
+            "media_type": mediaType
+        ])
+        let result: [ProstoTokPost] = try await send(request)
+        guard let post = result.first else { throw BackendError.invalidResponse }
+        return post
     }
 
     private func makeRequest(path: String, method: String) -> URLRequest {
