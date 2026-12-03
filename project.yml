@@ -1,0 +1,29 @@
+name: ProstoTok
+options:
+  bundleIdPrefix: com.prostotok
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  ProstoTokModules:
+    path: .
+targets:
+  ProstoTokApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    dependencies:
+      - package: ProstoTokModules
+        product: ProstoTokSettings
+      - package: ProstoTokModules
+        product: ProstoTokFeed
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.prostotok.iphone
+        PRODUCT_NAME: Prosto Tok
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Prosto Tok
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
