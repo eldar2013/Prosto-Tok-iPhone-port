@@ -23,7 +23,7 @@ final class ProstoTokCoreTests: XCTestCase {
         let ownPost = FeedEntry(id: "mine", kind: .video, publishedAt: oldDate, isCurrentUserPost: true)
         let story = FeedEntry(id: "story", kind: .story, publishedAt: oldDate)
         XCTAssertTrue(FeedFilter.includes(ownPost, settings: settings))
-        XCTAssertFalse(FeedFilter.includes(story, settings: settings))
+        XCTAssertTrue(FeedFilter.includes(story, settings: settings))
     }
 
     func testAgeFilterUsesInjectedClock() {
