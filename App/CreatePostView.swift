@@ -12,11 +12,13 @@ struct CreatePostView: View {
     @State private var status: String?
 
     var body: some View {
+        let pickerTitle = selectedMedia == nil ? "Выбрать фото или видео" : "Изменить файл"
+
         NavigationStack {
             Form {
                 Section("Медиа") {
                     PhotosPicker(selection: $selectedMedia, matching: .any(of: [.images, .videos])) {
-                        Label(selectedMedia == nil ? "Выбрать фото или видео" : "Изменить файл", systemImage: "photo.on.rectangle.angled")
+                        Label(pickerTitle, systemImage: "photo.on.rectangle.angled")
                     }
                     if selectedMedia != nil {
                         Label("Файл выбран", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -62,7 +64,7 @@ struct CreatePostView: View {
             let ext = types.first?.preferredFilenameExtension ?? (isVideo ? "mp4" : "jpg")
             let url = try await backend.uploadMedia(
                 data: data,
-                fileName: "upload.\(ext)",
+                fileName: "upload.\\(ext)",
                 contentType: contentType,
                 userID: session.userID,
                 accessToken: session.accessToken
