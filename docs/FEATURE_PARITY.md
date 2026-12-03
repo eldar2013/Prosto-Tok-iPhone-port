@@ -18,8 +18,8 @@ The Android baseline is the working branch `work/prostotok-margyt-adaptation`, n
 | Area | Capability | Android reference / evidence | iOS direction | Status |
 |---|---|---|---|---|
 | Product foundation | App navigation and screen structure | MargyT settings row inserted into TikTok settings; injected SettingsActivity | Native SwiftUI app shell, independent of TikTok process | Needs audit |
-| Feed | Feed list filtering | Active `rewrite_feed_items`; `Feed.java` | Native feed only if content source is authorized/owned | Alternative |
-| Feed | Hide ads, LIVE, photos, videos, blocked authors/cards | `Feed.java`, `Tags.java`; defaults still need full settings audit | Apply filters to an iOS-owned feed model | Alternative |
+| Feed | Feed list filtering | Active `rewrite_feed_items`; `Feed.java` | Native filter engine for app-owned feed entries | Implemented |
+| Feed | Hide ads, LIVE, photos, videos, blocked authors/cards | `Feed.java`, `FeedBlacklist.java`; confirmed defaults off, bounded lists | Pure iOS feed filter engine; native settings UI; applies only to Prosto Tok-owned feed entries | Implemented |
 | Playback | TikTok player controls and player feature hooks | Many source modules exist; broad model rewrites are not enabled in current build config | AVPlayer for media owned/available to this app | Needs audit |
 | Media | Save/download TikTok media and remove watermarks | MargyT source contains download modules; current active rewrite set does not establish full enablement | Only user-owned/licensed media and authorized sources | Blocked |
 | Media | Local media import and playback | Main branch has ExoPlayer local-file prototype, not the mod baseline | PhotosUI, file importer, AVPlayer | Native |
@@ -28,7 +28,7 @@ The Android baseline is the working branch `work/prostotok-margyt-adaptation`, n
 | Profile | Avatar masks and story-ring shapes | Active `rewrite_avatar_shapes`; `AvatarShape.java`, `Repost.java` | Native SwiftUI/Core Graphics shape rendering for Prosto Tok profiles | Alternative |
 | Profile | Avatar spin/rotation and animation | Present in source; exact runtime path needs verification | Native animation if confirmed requirement | Needs audit |
 | Profile | Profile layout, gradients, badges, friend avatars | Source modules exist; not proven active in current build | Reimplement only confirmed product requirements | Needs audit |
-| Settings | Prosto Tok settings screen, defaults and persistence | `SettingsActivity.java` and feature preference keys | Native settings with typed keys and migrations | Needs audit |
+| Settings | Feed settings screen, defaults and persistence | Android settings toggles; native `@AppStorage` settings | SwiftUI settings screen with persistent feed controls | Implemented |
 | Appearance | Accent, themes, fonts, emoji packs, custom styles | MargyT source modules and `docs/mtui.md` | Native SwiftUI design tokens and theme engine | Alternative |
 | Region | Change Android carrier/SIM/network metadata answers | Active `rewrite_smali`; `Region.java` | Cannot spoof iOS carrier/system identity with public APIs | Blocked |
 | Account | Google sign-in browser fallback after APK resigning | Active `force_false` compatibility patch | Use supported native OAuth for an app-owned account, if needed | Alternative |
@@ -80,3 +80,15 @@ Use **Alternative** when the user-visible outcome can be reproduced but the inte
 Use **Blocked** when the feature requires unavailable private APIs, unsupported modification of another app, or capabilities iOS does not expose.
 
 Do not promise a 1:1 port of Android injection or patching mechanisms. Aim for parity of user-visible behavior where technically and legally feasible. A standalone iOS app cannot simply inherit TikTok's authenticated feed, account session, messaging services, or server feature flags.
+
+
+## First iOS implementation (2026-12-03)
+
+The first behavior slice is now implemented in source:
+- `FeedFilterSettings` is a typed, Codable, Sendable settings model with Android-compatible age presets and list bounds.
+- `FeedFilter` applies content-kind, author, card-type, and relative-age filters deterministically.
+- Own posts are preserved against author/card filters; stories, unknown entries, and entries without timestamps are not accidentally removed.
+- `ProstoTokSettingsView` exposes the confirmed feed switches and age filter using persistent `@AppStorage` keys.
+- Unit tests cover defaults, each content filter, own-post/story handling, age boundaries, pass-through behavior, and list limits.
+
+This is app-owned feed functionality, not a connection to TikTok's private For You feed. The settings view is a SwiftUI module view and still needs an Xcode app target/navigation host before it is runnable as an installed app. CI run: [iOS Package Checks](https://github.com/eldar2013/Prosto-Tok-iPhone-port/actions/runs/47169732389).
