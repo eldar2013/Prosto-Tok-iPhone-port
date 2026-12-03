@@ -144,12 +144,45 @@ The vendored MargyT snapshot includes GPL-3.0 and `ADDITIONAL-TERMS.md`. The add
 
 The iOS implementation should prefer a clean native reimplementation of behavior and visual specifications rather than copying Android implementation code or assets. Track any code/assets intentionally reused and their exact license obligations.
 
+## First settings UI pass
+
+Source: `inject/java/cat/narezany/margyt/SettingsActivity.java`.
+
+The settings navigation defines these groups/shelves:
+- Appearance/style: interface style, Material 3 TikTok styling, theme, fonts, typing animation and motion blur.
+- Profile: badges, frames, profile gradient, profile layout, account identifiers and repost-related controls.
+- Feed/video: feed filters, simple feed, date filter, video/player options, FPS, sponsor controls, burn/dimming, motion and region.
+- Utilities: downloads, clean links, backup, diagnostics and diary.
+- Project: updates/channel, links and thanks.
+- Plugins.
+- Privacy/notifications: ghost mode, streaks and notifications.
+- Experimental/fun effects: rubble, Tilcayo animation, screamers, Avariyka, lag and cat widget.
+
+The Prosto Tok home screen shown by `homeMenu()` currently exposes four top-level destinations: **Основные**, **Оформление**, **О проекте**, and **Авторство и исходный проект**. The basic page exposes the region switch and feed toggles for hiding videos, photos, ads and LIVE. The appearance page exposes avatar shape customization.
+
+The source's `shelvesOf()` explicitly hides the `downloads` and `sponsor` shelves in this Prosto Tok safe profile. Other shelves are conditional on the build variant. Do not treat every section in the large shared MargyT settings implementation as currently reachable in the Prosto Tok UI.
+
+The shared settings implementation contains additional controls and code for:
+- Native UI styles, loading indicator, navigation capsule, feed/profile/inbox MD3 styling and comment styling.
+- AMOLED mode, dynamic wallpaper-derived colors, theme presets and per-role theme colors.
+- Fonts, emoji packs, custom icons, frames and profile gradients.
+- Badges and account display information.
+- Feed filters, date-based filtering, simple-feed mode, playback speed/hold-to-speed lock, FPS choices, motion cues and dimming.
+- Download controls, frame quality, saving avatars/stickers, backup import/export/reset.
+- Plugins, streak automation and notifications.
+
+These are source-defined controls, not all confirmed as reachable or enabled in the current Prosto Tok build. The safe profile and actual settings navigation decide reachability.
+
+### Avatar controls clarified
+
+The current settings UI exposes five selectable masks from `AvatarShape.ALL`: circle, square, clover, sun and cookie. It also exposes a separate **Вращать фото аватаров** switch and speed choices 1.00×, 1.25×, 1.75× and 2.00×. The bitmap-rotation drawing path still needs static call-site and real-device verification; the existence of the switch is not proof that every avatar bitmap path rotates correctly.
+
 ## Open audit items
 
-- Inspect the full settings UI and record every visible control, default, account scope, and persistence key.
+- Record every reachable settings control, default, account scope, and persistence key; the first pass above is a navigation map, not a complete settings specification.
 - Trace the enabled rewrite paths to their exact TikTok methods for the target APK version.
-- Inspect `Feed.java` settings UI and `Tags.java` for the precise block/filter model.
-- Verify avatar shape, spin and story-ring behavior on a real Android device; reconcile `burst` and bitmap draw hooks.
+- Inspect `Tags.java` and all feed-filter UI/persistence details.
+- Verify avatar mask, spin and story-ring behavior on a real Android device; reconcile `burst` handling and bitmap draw hooks.
 - Inspect the current working-branch build workflow and most recent successful APK artifact/log.
-- Compare the current vendored source snapshot with its upstream source revision and separate upstream behavior from Prosto Tok modifications.
+- Compare the current vendored MargyT source snapshot with its upstream source revision and separate upstream behavior from Prosto Tok modifications.
 - Record screenshots and behavior videos for each active feature before designing the iOS equivalent.
