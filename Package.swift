@@ -22,6 +22,6 @@ let package = Package(
         .target(name: "ProstoTokFeed", dependencies: ["ProstoTokCore", "ProstoTokDesignSystem", "ProstoTokMedia"]),
         .target(name: "ProstoTokProfile", dependencies: ["ProstoTokCore", "ProstoTokDesignSystem"]),
         .target(name: "ProstoTokSettings", dependencies: ["ProstoTokCore", "ProstoTokDesignSystem"]),
-        .testTarget(name: "ProstoTokCoreTests", dependencies: ["ProstoTokCore"])
+        .testTarget(name: "ProstoTokCoreTests", dependencies: ["ProstoTokCore", "ProstoTokFeed"])
     ]
 )
