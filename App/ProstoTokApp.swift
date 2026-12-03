@@ -1,8 +1,11 @@
 import SwiftUI
 import ProstoTokSettings
+import ProstoTokBackend
 
 @main
 struct ProstoTokApp: App {
+    private let backend = ProstoTokAppEnvironment.backend
+
     var body: some Scene {
         WindowGroup {
             ProstoTokRootView()
