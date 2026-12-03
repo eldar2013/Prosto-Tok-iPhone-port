@@ -21,7 +21,7 @@ final class ProstoTokCoreTests: XCTestCase {
         let settings = FeedFilterSettings(hideVideos: true, maximumAgeHours: 6)
         let oldDate = Date(timeIntervalSince1970: 1)
         let ownPost = FeedEntry(id: "mine", kind: .video, publishedAt: oldDate, isCurrentUserPost: true)
-        let story = FeedEntry(id: "story", kind: .video, publishedAt: oldDate)
+        let story = FeedEntry(id: "story", kind: .story, publishedAt: oldDate)
         XCTAssertTrue(FeedFilter.includes(ownPost, settings: settings))
         XCTAssertFalse(FeedFilter.includes(story, settings: settings))
     }
