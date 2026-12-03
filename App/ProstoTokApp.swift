@@ -33,7 +33,7 @@ struct ProstoTokRootView: View {
                         .tabItem { Label("Главная", systemImage: "house.fill") }.tag(AppTab.home)
                     placeholder("Друзья", symbol: "person.2", detail: "Подписки и рекомендации друзей подключим следующим этапом.")
                         .tabItem { Label("Друзья", systemImage: "person.2") }.tag(AppTab.friends)
-                    placeholder("Создать", symbol: "plus.app", detail: "Экран публикации будет подключён к загрузке медиа в Supabase Storage.")
+                    CreatePostView(backend: backend, session: session)
                         .tabItem { Label("Создать", systemImage: "plus.app") }.tag(AppTab.create)
                     placeholder("Входящие", symbol: "bubble.left.and.bubble.right", detail: "Для сообщений нужен отдельный защищённый модуль переписки.")
                         .tabItem { Label("Входящие", systemImage: "bubble.left.and.bubble.right") }.tag(AppTab.inbox)
