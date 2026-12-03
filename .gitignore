@@ -1,0 +1,30 @@
+# Xcode
+.DS_Store
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# Secrets and signing
+*.p12
+*.mobileprovision
+*.provisionprofile
+Secrets.swift
+Secrets.xcconfig
+.env
+.env.*
+
+# IDE
+.idea/
+.vscode/
