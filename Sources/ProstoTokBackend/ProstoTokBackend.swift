@@ -1,0 +1,105 @@
+import Foundation
+
+public struct SupabaseConfiguration: Sendable {
+    public let projectURL: URL
+    public let anonKey: String
+    public init?(projectURL: String, anonKey: String) {
+        guard let url = URL(string: projectURL), url.scheme == "https",
+              !anonKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        self.projectURL = url
+        self.anonKey = anonKey
+    }
+}
+
+public struct ProstoTokAuthSession: Decodable, Sendable {
+    public let accessToken: String
+    public let refreshToken: String?
+    public let user: AuthUser
+    enum CodingKeys: String, CodingKey { case accessToken = "access_token"; case refreshToken = "refresh_token"; case user }
+    public struct AuthUser: Decodable, Sendable {
+        public let id: UUID
+        public let email: String?
+    }
+}
+
+public struct ProstoTokPost: Decodable, Identifiable, Sendable {
+    public let id: UUID
+    public let authorID: UUID
+    public let caption: String
+    public let mediaURL: URL
+    public let mediaType: String
+    public let createdAt: Date
+    enum CodingKeys: String, CodingKey {
+        case id, caption
+        case authorID = "author_id"
+        case mediaURL = "media_url"
+        case mediaType = "media_type"
+        case createdAt = "created_at"
+    }
+}
+
+/// Supabase Auth + PostgREST adapter. The anon key is public; database RLS is mandatory.
+public struct ProstoTokBackend: Sendable {
+    private let configuration: SupabaseConfiguration
+    private let session: URLSession
+    public init(configuration: SupabaseConfiguration, session: URLSession = .shared) {
+        self.configuration = configuration
+        self.session = session
+    }
+
+    public func signUp(email: String, password: String, username: String) async throws -> ProstoTokAuthSession {
+        var request = makeRequest(path: "auth/v1/signup", method: "POST")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "email": email, "password": password,
+            "data": ["username": username, "display_name": username]
+        ])
+        return try await send(request)
+    }
+
+    public func signIn(email: String, password: String) async throws -> ProstoTokAuthSession {
+        var request = makeRequest(path: "auth/v1/token?grant_type=password", method: "POST")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["email": email, "password": password])
+        return try await send(request)
+    }
+
+    public func fetchLatestPosts(accessToken: String, limit: Int = 30) async throws -> [ProstoTokPost] {
+        var request = makeRequest(
+            path: "rest/v1/posts?select=id,author_id,caption,media_url,media_type,created_at&order=created_at.desc&limit=\(min(max(limit, 1), 100))",
+            method: "GET"
+        )
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        return try await send(request)
+    }
+
+    private func makeRequest(path: String, method: String) -> URLRequest {
+        var request = URLRequest(url: configuration.projectURL.appending(path: path))
+        request.httpMethod = method
+        request.setValue(configuration.anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        return request
+    }
+
+    private func send<T: Decodable>(_ request: URLRequest) async throws -> T {
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw BackendError.invalidResponse }
+        guard (200..<300).contains(http.statusCode) else {
+            throw BackendError.requestFailed(status: http.statusCode, message: String(data: data, encoding: .utf8) ?? "Unknown backend error")
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(T.self, from: data)
+    }
+}
+
+public enum BackendError: Error, LocalizedError, Sendable {
+    case invalidResponse
+    case requestFailed(status: Int, message: String)
+    public var errorDescription: String? {
+        switch self {
+        case .invalidResponse: return "The server returned an invalid response."
+        case let .requestFailed(status, message): return "Backend request failed (HTTP \(status)): \(message)"
+        }
+    }
+}
