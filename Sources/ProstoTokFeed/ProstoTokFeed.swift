@@ -1,7 +1,7 @@
 import Foundation
 import ProstoTokCore
 
-public enum FeedContentKind: Sendable {
+public enum FeedContentKind: Equatable, Sendable {
     case advertisement
     case live
     case photo
