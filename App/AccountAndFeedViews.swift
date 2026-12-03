@@ -1,5 +1,6 @@
 import SwiftUI
 import Security
+import AVKit
 import ProstoTokBackend
 
 struct AccountSession: Codable {
@@ -147,19 +148,18 @@ struct LiveFeedView: View {
                 } else if posts.isEmpty {
                     ContentUnavailableView("Пока пусто", systemImage: "play.rectangle", description: Text("Опубликуй первое видео, когда загрузка публикаций будет подключена."))
                 } else {
-                    List(posts) { post in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(post.caption).font(.headline)
-                            Text(post.mediaType == "video" ? "Видео" : "Фото")
-                                .font(.caption).foregroundStyle(.secondary)
-                            Text(post.mediaURL.absoluteString)
-                                .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                            Text(post.createdAt.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption2).foregroundStyle(.tertiary)
+                    ScrollView(.vertical) {
+                        LazyVStack(spacing: 0) {
+                            ForEach(posts) { post in
+                                PostFeedCard(post: post)
+                                    .containerRelativeFrame(.vertical)
+                                    .id(post.id)
+                            }
                         }
-                        .padding(.vertical, 6)
+                        .scrollTargetLayout()
                     }
-                    .listStyle(.plain)
+                    .scrollTargetBehavior(.paging)
+                    .ignoresSafeArea(edges: .bottom)
                 }
             }
             .navigationTitle("Лента")
@@ -181,5 +181,55 @@ struct LiveFeedView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+
+private struct PostFeedCard: View {
+    let post: ProstoTokPost
+    @State private var player: AVPlayer?
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            Color.black
+            if post.mediaType == "video" {
+                VideoPlayer(player: player)
+                    .onAppear {
+                        let item = AVPlayer(url: post.mediaURL)
+                        player = item
+                        item.play()
+                    }
+                    .onDisappear {
+                        player?.pause()
+                        player = nil
+                    }
+            } else {
+                AsyncImage(url: post.mediaURL) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    case .failure:
+                        ContentUnavailableView("Фото недоступно", systemImage: "photo")
+                    default:
+                        ProgressView()
+                    }
+                }
+            }
+            LinearGradient(colors: [.clear, .black.opacity(0.78)], startPoint: .center, endPoint: .bottom)
+                .allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(post.caption.isEmpty ? " " : post.caption)
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .lineLimit(4)
+                Text("Опубликовано \(post.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, 112)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black)
     }
 }
