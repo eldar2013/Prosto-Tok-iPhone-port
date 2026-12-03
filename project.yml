@@ -17,6 +17,8 @@ targets:
         product: ProstoTokSettings
       - package: ProstoTokModules
         product: ProstoTokFeed
+      - package: ProstoTokModules
+        product: ProstoTokBackend
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.prostotok.iphone
@@ -26,4 +28,6 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Prosto Tok
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_SUPABASE_URL: "https://ptxowypocatrnftyjyct.supabase.co"
+        INFOPLIST_KEY_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_vdCkPLmbDrC6eLbWE5fbtg_i_Frb8pJ"
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
