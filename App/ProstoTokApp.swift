@@ -31,20 +31,13 @@ struct ProstoTokRootView: View {
                 TabView(selection: $selectedTab) {
                     LiveFeedView(backend: backend, session: session)
                         .tabItem { Label("Главная", systemImage: "house.fill") }.tag(AppTab.home)
-                    placeholder("Друзья", symbol: "person.2", detail: "Подписки и рекомендации друзей подключим следующим этапом.")
+                    SearchProfilesView(backend: backend, session: session)
                         .tabItem { Label("Друзья", systemImage: "person.2") }.tag(AppTab.friends)
                     CreatePostView(backend: backend, session: session)
                         .tabItem { Label("Создать", systemImage: "plus.app") }.tag(AppTab.create)
                     placeholder("Входящие", symbol: "bubble.left.and.bubble.right", detail: "Для сообщений нужен отдельный защищённый модуль переписки.")
                         .tabItem { Label("Входящие", systemImage: "bubble.left.and.bubble.right") }.tag(AppTab.inbox)
-                    NavigationStack {
-                        VStack(spacing: 16) {
-                            Image(systemName: "person.crop.circle").font(.system(size: 48))
-                            Text(session.userID.uuidString).font(.caption).textSelection(.enabled)
-                            Button("Выйти", role: .destructive) { accountStore.signOut() }
-                        }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .navigationTitle("Профиль")
-                    }
+                    MyProfileView(backend: backend, session: session, onSignOut: { accountStore.signOut() })
                     .tabItem { Label("Профиль", systemImage: "person.crop.circle") }.tag(AppTab.profile)
                 }
                 .tint(.white)
