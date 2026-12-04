@@ -1,72 +1,46 @@
-# iOS Port Roadmap
+# Prosto Tok iOS Roadmap
 
-## Phase 0: Foundation and Android audit
+## Phase 0: Product direction reset
 
-- [x] Create a dedicated iOS repository.
-- [x] Establish Swift Package module boundaries.
-- [x] Document platform constraints and parity rules.
-- [x] Identify the correct Android working branch.
-- [x] Pin an immutable Android/MargyT source revision for the first audit.
-- [x] Inventory repository structure and the active DEX rewrite coordinator.
-- [x] Create a first source-backed feature parity matrix.
-- [ ] Audit every visible setting, default, account scope, and persistence key.
-- [ ] Verify active Android behavior on a real device and capture reference screenshots.
-- [ ] Compare the vendored MargyT snapshot with its upstream source and classify Prosto Tok-specific changes.
-- [ ] Resolve the Android build.py comment that contradicts the actual active rewrite list.
+- [x] Confirm that the target is a modification of the official TikTok iOS app, not a standalone social network.
+- [x] Confirm user-side IPA signing and installation as the intended distribution flow.
+- [x] Record code-signing, bundle-ID, version-compatibility, and security constraints.
+- [ ] Inventory the current standalone SwiftUI/Supabase prototype and mark reusable vs. obsolete components.
+- [ ] Keep Supabase out of the target runtime architecture; do not delete the existing project/resources without an explicit decision.
 
-The first audit is documented in [ANDROID_AUDIT.md](ANDROID_AUDIT.md). It is pinned to Android commit `13d5315d4a65a368a136da0c839ba7a93e8602ea`. The current Android `main` branch is only a local-video prototype; the mod baseline is `work/prostotok-margyt-adaptation`.
+See [PROSTO_TOK_MOD_DIRECTION.md](PROSTO_TOK_MOD_DIRECTION.md).
 
-## Phase 1: Product specification
+## Phase 1: Feasibility audit
 
-- [ ] Map every required Android screen, navigation path, setting, and interaction.
-- [ ] Capture screenshots and short behavior recordings for reference.
-- [ ] Separate MargyT upstream behavior from Prosto Tok modifications.
-- [ ] Define iOS Native / Alternative / Blocked feasibility for every confirmed feature.
-- [ ] Decide whether iOS is a standalone Prosto Tok media/social app or a more limited companion. Directly modifying the installed TikTok iOS app is not an available public-API path.
-- [ ] Agree on shared design tokens and terminology.
+- [ ] Obtain the exact TikTok iOS IPA version from a legitimate source, provided by the project owner.
+- [ ] Record the target iOS versions and devices.
+- [ ] Determine whether the official TikTok App Store installation must coexist with the modified IPA.
+- [ ] Evaluate supported sideloading/signing workflows and their limitations.
+- [ ] Identify which integration approaches are supported, experimental, or unavailable without jailbreak.
+- [ ] Do not attempt to bypass DRM, account security, anti-abuse controls, or server authorization.
 
-## Phase 2: App shell
+## Phase 2: Owner-defined feature specification
 
-- [ ] Add an Xcode iOS application target.
-- [ ] Add app lifecycle and navigation composition.
-- [ ] Add design system and localization foundation.
-- [x] Add typed feed settings storage and feed-filter unit tests.
-- [ ] Add CI for build and unit tests on macOS.
+- [ ] Collect the feature list defined by the project owner.
+- [ ] For each feature, document expected UI, behavior, persistence, and compatibility.
+- [ ] Use MargyT/BHTikTok/BHTikTok++ only as references where useful; do not assume their features are required.
+- [ ] Verify licenses before reusing any third-party source code.
 
-## Phase 3: Core user experience
+## Phase 3: Implementation decision
 
-- [ ] Implement user-authorized media selection.
-- [ ] Implement feed UI and playback lifecycle. (Filter engine implemented; feed screen/player integration remains.)
-- [ ] Implement profile and avatar presentation.
-- [ ] Implement settings UI and matching semantics for supported features.
-- [ ] Add accessibility and performance tests.
+- [ ] Select a technically and legally supportable extension/modification approach based on the exact IPA and target devices.
+- [ ] Build a minimal proof of concept for one harmless UI customization.
+- [ ] Validate installation, launch, login, and core TikTok behavior on a test device.
+- [ ] Add automated build checks for the chosen toolchain.
+- [ ] Keep signing credentials and private keys entirely on the user's side.
 
-## Phase 4: Advanced capabilities
+## Phase 4: Feature implementation and release
 
-- [ ] Implement each audited customization feature that is feasible on iOS.
-- [ ] Integrate only supported, documented network services or a project-owned backend.
-- [ ] Add backup/import/export if required.
-- [ ] Verify backgrounding, interruptions, memory pressure, and supported devices.
+- [ ] Implement owner-approved features in priority order.
+- [ ] Test each supported TikTok version and iOS version explicitly.
+- [ ] Publish versioned IPA artifacts with compatibility notes and checksums.
+- [ ] Document user-side signing and installation without collecting Apple credentials.
 
-## Phase 5: Parity and release readiness
+## On hold: standalone social app prototype
 
-- [ ] Run the same applicable scenario checklist on Android and iOS.
-- [ ] Resolve or document every intentional difference and blocked capability.
-- [ ] Add UI regression tests and release automation.
-- [ ] Configure signing and distribution outside the repository.
-- [ ] Prepare privacy disclosures and App Store compliance review.
-
-## Working rule
-
-Do not start a feature from its name alone. First establish how it behaves on Android, whether it is enabled in the current APK build, which parts are MargyT upstream, which parts are Prosto Tok changes, and what iOS can legitimately reproduce.
-
-
-## Implementation progress (2026-12-03)
-
-- [x] Add typed feed-filter settings model.
-- [x] Implement deterministic filtering for ads, LIVE, photos, videos, author IDs, card types, and post age.
-- [x] Preserve own posts, stories, unknown content, and undated entries where Android semantics require pass-through.
-- [x] Add native persistent SwiftUI feed settings screen.
-- [x] Add unit tests for the first filter behavior slice.
-- [ ] Add the Xcode app target and host the settings screen in app navigation.
-- [ ] Connect the filter engine to an app-owned feed data source and AVPlayer feed cells.
+The existing SwiftUI app, Supabase adapter, database migrations, and social UI are retained for reference. Do not add more standalone social-network features unless the product owner changes the direction.
