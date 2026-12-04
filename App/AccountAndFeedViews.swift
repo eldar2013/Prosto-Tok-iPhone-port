@@ -151,7 +151,7 @@ struct LiveFeedView: View {
                     ScrollView(.vertical) {
                         LazyVStack(spacing: 0) {
                             ForEach(posts) { post in
-                                PostFeedCard(post: post)
+                                PostFeedCard(post: post, backend: backend, session: session)
                                     .containerRelativeFrame(.vertical)
                                     .id(post.id)
                             }
@@ -187,7 +187,14 @@ struct LiveFeedView: View {
 
 private struct PostFeedCard: View {
     let post: ProstoTokPost
+    let backend: ProstoTokBackend
+    let session: AccountSession
     @State private var player: AVPlayer?
+    @State private var likedBy: [UUID] = []
+    @State private var showingComments = false
+    @State private var actionError: String?
+
+    private var isLiked: Bool { likedBy.contains(session.userID) }
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -217,19 +224,165 @@ private struct PostFeedCard: View {
             }
             LinearGradient(colors: [.clear, .black.opacity(0.78)], startPoint: .center, endPoint: .bottom)
                 .allowsHitTesting(false)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(post.caption.isEmpty ? " " : post.caption)
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .lineLimit(4)
-                Text("Опубликовано \(post.createdAt.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.8))
+
+            VStack {
+                Spacer()
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(post.caption.isEmpty ? " " : post.caption)
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .lineLimit(4)
+                        Text("Опубликовано \(post.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.8))
+                        if let actionError {
+                            Text(actionError).font(.caption2).foregroundStyle(.red)
+                        }
+                    }
+                    Spacer(minLength: 54)
+                    VStack(spacing: 22) {
+                        Button {
+                            Task { await toggleLike() }
+                        } label: {
+                            VStack(spacing: 4) {
+                                Image(systemName: isLiked ? "heart.fill" : "heart")
+                                    .font(.system(size: 30, weight: .semibold))
+                                    .foregroundStyle(isLiked ? .red : .white)
+                                Text("\(likedBy.count)").font(.caption.bold()).foregroundStyle(.white)
+                            }
+                        }
+                        .accessibilityLabel(isLiked ? "Убрать лайк" : "Поставить лайк")
+
+                        Button { showingComments = true } label: {
+                            VStack(spacing: 4) {
+                                Image(systemName: "bubble.right").font(.system(size: 28, weight: .semibold))
+                                Text("Комментарии").font(.caption2)
+                            }
+                            .foregroundStyle(.white)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 112)
             }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 112)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black)
+        .task { await loadLikes() }
+        .sheet(isPresented: $showingComments) {
+            CommentsSheet(backend: backend, session: session, post: post)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+    }
+
+    private func loadLikes() async {
+        do {
+            likedBy = try await backend.fetchLikeUserIDs(postID: post.id, accessToken: session.accessToken)
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    private func toggleLike() async {
+        let newValue = !isLiked
+        let previous = likedBy
+        if newValue {
+            likedBy.append(session.userID)
+        } else {
+            likedBy.removeAll { $0 == session.userID }
+        }
+        do {
+            try await backend.setLike(postID: post.id, userID: session.userID, isLiked: newValue, accessToken: session.accessToken)
+            actionError = nil
+        } catch {
+            likedBy = previous
+            actionError = error.localizedDescription
+        }
+    }
+}
+
+private struct CommentsSheet: View {
+    let backend: ProstoTokBackend
+    let session: AccountSession
+    let post: ProstoTokPost
+    @Environment(\.dismiss) private var dismiss
+    @State private var comments: [ProstoTokComment] = []
+    @State private var draft = ""
+    @State private var isLoading = true
+    @State private var isSending = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                if isLoading {
+                    ProgressView("Загружаем комментарии…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if comments.isEmpty {
+                    ContentUnavailableView("Комментариев пока нет", systemImage: "text.bubble")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List(comments) { comment in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(comment.authorID == session.userID ? "Вы" : String(comment.authorID.uuidString.prefix(8)))
+                                .font(.caption.bold()).foregroundStyle(.secondary)
+                            Text(comment.body)
+                        }
+                        .listRowBackground(Color.clear)
+                    }
+                    .listStyle(.plain)
+                }
+
+                if let errorMessage {
+                    Text(errorMessage).font(.caption).foregroundStyle(.red).padding(.horizontal)
+                }
+                HStack(spacing: 10) {
+                    TextField("Добавить комментарий…", text: $draft, axis: .vertical)
+                        .textFieldStyle(.roundedBorder)
+                        .lineLimit(1...4)
+                    Button {
+                        Task { await sendComment() }
+                    } label: {
+                        if isSending { ProgressView() } else { Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)) }
+                    }
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSending)
+                }
+                .padding()
+            }
+            .navigationTitle("Комментарии")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Готово") { dismiss() }
+                }
+            }
+            .task { await loadComments() }
+        }
+    }
+
+    private func loadComments() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            comments = try await backend.fetchComments(postID: post.id, accessToken: session.accessToken)
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func sendComment() async {
+        isSending = true
+        defer { isSending = false }
+        do {
+            let created = try await backend.addComment(postID: post.id, authorID: session.userID, body: draft, accessToken: session.accessToken)
+            comments.append(created)
+            draft = ""
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
