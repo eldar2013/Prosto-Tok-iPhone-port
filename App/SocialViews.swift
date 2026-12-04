@@ -167,6 +167,7 @@ struct PublicProfileView: View {
 struct MyProfileView: View {
     let backend: ProstoTokBackend
     let session: AccountSession
+    let onSignOut: () -> Void
     @State private var profile: ProstoTokProfile?
     @State private var followerCount = 0
     @State private var followingCount = 0
@@ -221,8 +222,6 @@ struct MyProfileView: View {
             }
         }
     }
-
-    var onSignOut: () -> Void { {} }
 
     private func load() async {
         isLoading = true
