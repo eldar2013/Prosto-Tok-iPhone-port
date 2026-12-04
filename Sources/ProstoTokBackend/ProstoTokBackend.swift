@@ -162,7 +162,7 @@ public struct ProstoTokBackend: Sendable {
 
 
     public func fetchProfile(userID: UUID, accessToken: String) async throws -> ProstoTokProfile {
-        let request = authorizedRequest(path: "rest/v1/profiles?select=id,username,display_name,bio,avatar_url,created_at&id=eq.\\(userID.uuidString)&limit=1", method: "GET", accessToken: accessToken)
+        let request = authorizedRequest(path: "rest/v1/profiles?select=id,username,display_name,bio,avatar_url,created_at&id=eq.\(userID.uuidString)&limit=1", method: "GET", accessToken: accessToken)
         let rows: [ProstoTokProfile] = try await send(request)
         guard let profile = rows.first else { throw BackendError.invalidResponse }
         return profile
@@ -171,20 +171,20 @@ public struct ProstoTokBackend: Sendable {
     public func searchProfiles(query: String, accessToken: String, limit: Int = 25) async throws -> [ProstoTokProfile] {
         let term = String(query.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." }.prefix(24))
         guard !term.isEmpty else { return [] }
-        let request = authorizedRequest(path: "rest/v1/profiles?select=id,username,display_name,bio,avatar_url,created_at&username=ilike.*\\(term)*&order=username.asc&limit=\\(min(max(limit, 1), 50))", method: "GET", accessToken: accessToken)
+        let request = authorizedRequest(path: "rest/v1/profiles?select=id,username,display_name,bio,avatar_url,created_at&username=ilike.*\(term)*&order=username.asc&limit=\(min(max(limit, 1), 50))", method: "GET", accessToken: accessToken)
         return try await send(request)
     }
 
     public func fetchFollowedIDs(userID: UUID, accessToken: String) async throws -> [UUID] {
-        let request = authorizedRequest(path: "rest/v1/follows?select=followed_id&follower_id=eq.\\(userID.uuidString)", method: "GET", accessToken: accessToken)
+        let request = authorizedRequest(path: "rest/v1/follows?select=follower_id,followed_id&follower_id=eq.\(userID.uuidString)", method: "GET", accessToken: accessToken)
         let rows: [FollowRow] = try await send(request)
-        return rows.map(\\.followedID)
+        return rows.map(\.followedID)
     }
 
     public func fetchFollowerIDs(userID: UUID, accessToken: String) async throws -> [UUID] {
-        let request = authorizedRequest(path: "rest/v1/follows?select=follower_id&followed_id=eq.\\(userID.uuidString)", method: "GET", accessToken: accessToken)
+        let request = authorizedRequest(path: "rest/v1/follows?select=follower_id,followed_id&followed_id=eq.\(userID.uuidString)", method: "GET", accessToken: accessToken)
         let rows: [FollowRow] = try await send(request)
-        return rows.map(\\.followerID)
+        return rows.map(\.followerID)
     }
 
     public func setFollow(followerID: UUID, followedID: UUID, isFollowing: Bool, accessToken: String) async throws {
@@ -196,7 +196,7 @@ public struct ProstoTokBackend: Sendable {
             request.httpBody = try JSONSerialization.data(withJSONObject: ["follower_id": followerID.uuidString, "followed_id": followedID.uuidString])
             let _: [FollowRow] = try await send(request)
         } else {
-            var request = authorizedRequest(path: "rest/v1/follows?follower_id=eq.\\(followerID.uuidString)&followed_id=eq.\\(followedID.uuidString)", method: "DELETE", accessToken: accessToken)
+            var request = authorizedRequest(path: "rest/v1/follows?follower_id=eq.\(followerID.uuidString)&followed_id=eq.\(followedID.uuidString)", method: "DELETE", accessToken: accessToken)
             request.setValue("return=representation", forHTTPHeaderField: "Prefer")
             let _: [FollowRow] = try await send(request)
         }
@@ -205,7 +205,7 @@ public struct ProstoTokBackend: Sendable {
     public func updateProfile(userID: UUID, displayName: String, bio: String, accessToken: String) async throws {
         let name = String(displayName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
         let description = String(bio.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
-        var request = authorizedRequest(path: "rest/v1/profiles?id=eq.\\(userID.uuidString)", method: "PATCH", accessToken: accessToken)
+        var request = authorizedRequest(path: "rest/v1/profiles?id=eq.\(userID.uuidString)", method: "PATCH", accessToken: accessToken)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("return=representation", forHTTPHeaderField: "Prefer")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["display_name": name, "bio": description])
