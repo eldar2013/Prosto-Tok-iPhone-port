@@ -192,13 +192,13 @@ public struct ProstoTokBackend: Sendable {
         if isFollowing {
             var request = authorizedRequest(path: "rest/v1/follows", method: "POST", accessToken: accessToken)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+            request.setValue("return=representation", forHTTPHeaderField: "Prefer")
             request.httpBody = try JSONSerialization.data(withJSONObject: ["follower_id": followerID.uuidString, "followed_id": followedID.uuidString])
-            let _: EmptyResponse = try await send(request)
+            let _: [FollowRow] = try await send(request)
         } else {
             var request = authorizedRequest(path: "rest/v1/follows?follower_id=eq.\\(followerID.uuidString)&followed_id=eq.\\(followedID.uuidString)", method: "DELETE", accessToken: accessToken)
-            request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
-            let _: EmptyResponse = try await send(request)
+            request.setValue("return=representation", forHTTPHeaderField: "Prefer")
+            let _: [FollowRow] = try await send(request)
         }
     }
 
@@ -207,9 +207,9 @@ public struct ProstoTokBackend: Sendable {
         let description = String(bio.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
         var request = authorizedRequest(path: "rest/v1/profiles?id=eq.\\(userID.uuidString)", method: "PATCH", accessToken: accessToken)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+        request.setValue("return=representation", forHTTPHeaderField: "Prefer")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["display_name": name, "bio": description])
-        let _: EmptyResponse = try await send(request)
+        let _: [ProstoTokProfile] = try await send(request)
     }
 
     private func authorizedRequest(path: String, method: String, accessToken: String) -> URLRequest {
