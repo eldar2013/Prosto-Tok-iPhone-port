@@ -128,9 +128,15 @@ struct PublicProfileView: View {
                 if let errorMessage {
                     Text(errorMessage).font(.caption).foregroundStyle(.red)
                 }
-                if posts.isEmpty { ContentUnavailableView("Пока нет публикаций", systemImage: "square.grid.3x3") } else { ForEach(posts) { ProfilePostRow(post: $0) } }
-                    .padding(.horizontal)
-                    .padding(.top, 12)
+                Group {
+                    if posts.isEmpty {
+                        ContentUnavailableView("Пока нет публикаций", systemImage: "square.grid.3x3")
+                    } else {
+                        ForEach(posts) { ProfilePostRow(post: $0) }
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.top, 12)
             }
             .padding(.top, 28)
         }
@@ -201,9 +207,15 @@ struct MyProfileView: View {
                             Button("Редактировать профиль") { showingEditor = true }
                                 .buttonStyle(.bordered)
                             if let errorMessage { Text(errorMessage).font(.caption).foregroundStyle(.red) }
-                            if posts.isEmpty { ContentUnavailableView("Публикаций пока нет", systemImage: "square.grid.3x3") } else { ForEach(posts) { ProfilePostRow(post: $0) } }
-                                .padding(.horizontal)
-                                .padding(.top, 12)
+                            Group {
+                                if posts.isEmpty {
+                                    ContentUnavailableView("Публикаций пока нет", systemImage: "square.grid.3x3")
+                                } else {
+                                    ForEach(posts) { ProfilePostRow(post: $0) }
+                                }
+                            }
+                            .padding(.horizontal)
+                            .padding(.top, 12)
                         }
                         .padding(.top, 28)
                     }
