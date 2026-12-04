@@ -128,6 +128,18 @@ public struct ProstoTokBackend: Sendable {
         return try await send(request)
     }
 
+    public func fetchPostsByAuthors(userIDs: [UUID], accessToken: String, limit: Int = 100) async throws -> [ProstoTokPost] {
+        let uniqueIDs = Array(Set(userIDs)).prefix(100)
+        guard !uniqueIDs.isEmpty else { return [] }
+        let authorFilter = uniqueIDs.map { $0.uuidString }.joined(separator: ",")
+        let request = authorizedRequest(
+            path: "rest/v1/posts?select=id,author_id,caption,media_url,media_type,created_at&author_id=in.(\(authorFilter))&order=created_at.desc&limit=\(min(max(limit, 1), 100))",
+            method: "GET",
+            accessToken: accessToken
+        )
+        return try await send(request)
+    }
+
     public func fetchLikeUserIDs(postID: UUID, accessToken: String) async throws -> [UUID] {
         let request = authorizedRequest(path: "rest/v1/likes?select=user_id&post_id=eq.\(postID.uuidString)", method: "GET", accessToken: accessToken)
         let rows: [LikeRow] = try await send(request)
