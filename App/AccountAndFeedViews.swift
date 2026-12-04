@@ -148,7 +148,7 @@ struct LiveFeedView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 Picker("Тип ленты", selection: $mode) {
-                    ForEach(FeedMode.allCases, id: \\.self) { item in
+                    ForEach(FeedMode.allCases, id: \.self) { item in
                         Text(item.rawValue).tag(item)
                     }
                 }
