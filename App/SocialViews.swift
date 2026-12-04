@@ -74,6 +74,7 @@ struct PublicProfileView: View {
     @State private var isFollowing = false
     @State private var followerCount = 0
     @State private var followingCount = 0
+    @State private var posts: [ProstoTokPost] = []
     @State private var isLoading = true
     @State private var isUpdatingFollow = false
     @State private var errorMessage: String?
@@ -103,7 +104,7 @@ struct PublicProfileView: View {
                     .font(.title2.bold())
                 Text("@\(profile.username)").foregroundStyle(.secondary)
                 HStack(spacing: 28) {
-                    countView("Публикации", value: 0)
+                    countView("Публикации", value: posts.count)
                     countView("Подписчики", value: followerCount)
                     countView("Подписки", value: followingCount)
                 }
@@ -127,8 +128,9 @@ struct PublicProfileView: View {
                 if let errorMessage {
                     Text(errorMessage).font(.caption).foregroundStyle(.red)
                 }
-                ContentUnavailableView("Пока нет публикаций", systemImage: "square.grid.3x3")
-                    .padding(.top, 24)
+                { if posts.isEmpty { ContentUnavailableView("Пока нет публикаций", systemImage: "square.grid.3x3") } else { ForEach(posts) { ProfilePostRow(post: $0) } } }
+                    .padding(.horizontal)
+                    .padding(.top, 12)
             }
             .padding(.top, 28)
         }
@@ -141,9 +143,11 @@ struct PublicProfileView: View {
             async let loadedProfile = backend.fetchProfile(userID: userID, accessToken: session.accessToken)
             async let followers = backend.fetchFollowerIDs(userID: userID, accessToken: session.accessToken)
             async let following = backend.fetchFollowedIDs(userID: userID, accessToken: session.accessToken)
+            async let userPosts = backend.fetchPostsByAuthor(userID: userID, accessToken: session.accessToken)
             profile = try await loadedProfile
             followerCount = try await followers.count
             followingCount = try await following.count
+            posts = try await userPosts
             if userID != session.userID {
                 isFollowing = try await backend.fetchFollowedIDs(userID: session.userID, accessToken: session.accessToken).contains(userID)
             }
@@ -171,6 +175,7 @@ struct MyProfileView: View {
     @State private var profile: ProstoTokProfile?
     @State private var followerCount = 0
     @State private var followingCount = 0
+    @State private var posts: [ProstoTokPost] = []
     @State private var showingEditor = false
     @State private var isLoading = true
     @State private var errorMessage: String?
@@ -186,7 +191,7 @@ struct MyProfileView: View {
                             Text(profile.displayName.isEmpty ? profile.username : profile.displayName).font(.title2.bold())
                             Text("@\(profile.username)").foregroundStyle(.secondary)
                             HStack(spacing: 28) {
-                                countView("Публикации", value: 0)
+                                countView("Публикации", value: posts.count)
                                 countView("Подписчики", value: followerCount)
                                 countView("Подписки", value: followingCount)
                             }
@@ -196,8 +201,9 @@ struct MyProfileView: View {
                             Button("Редактировать профиль") { showingEditor = true }
                                 .buttonStyle(.bordered)
                             if let errorMessage { Text(errorMessage).font(.caption).foregroundStyle(.red) }
-                            ContentUnavailableView("Публикаций пока нет", systemImage: "square.grid.3x3")
-                                .padding(.top, 24)
+                            { if posts.isEmpty { ContentUnavailableView("Публикаций пока нет", systemImage: "square.grid.3x3") } else { ForEach(posts) { ProfilePostRow(post: $0) } } }
+                                .padding(.horizontal)
+                                .padding(.top, 12)
                         }
                         .padding(.top, 28)
                     }
@@ -230,9 +236,11 @@ struct MyProfileView: View {
             async let loadedProfile = backend.fetchProfile(userID: session.userID, accessToken: session.accessToken)
             async let followers = backend.fetchFollowerIDs(userID: session.userID, accessToken: session.accessToken)
             async let following = backend.fetchFollowedIDs(userID: session.userID, accessToken: session.accessToken)
+            async let userPosts = backend.fetchPostsByAuthor(userID: session.userID, accessToken: session.accessToken)
             profile = try await loadedProfile
             followerCount = try await followers.count
             followingCount = try await following.count
+            posts = try await userPosts
             errorMessage = nil
         } catch { errorMessage = error.localizedDescription }
     }
@@ -290,6 +298,33 @@ private struct EditProfileSheet: View {
             onSaved()
             dismiss()
         } catch { errorMessage = error.localizedDescription }
+    }
+}
+
+
+private struct ProfilePostRow: View {
+    let post: ProstoTokPost
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(.gray.opacity(0.2))
+                .frame(width: 56, height: 68)
+                .overlay {
+                    Image(systemName: post.mediaType == "video" ? "play.rectangle.fill" : "photo")
+                        .font(.title3)
+                }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(post.caption.isEmpty ? (post.mediaType == "video" ? "Видео" : "Фото") : post.caption)
+                    .lineLimit(2)
+                Text(post.createdAt.formatted(date: .abbreviated, time: .shortened))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(10)
+        .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
