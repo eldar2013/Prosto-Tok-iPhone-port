@@ -108,11 +108,13 @@ public struct ProstoTokBackend: Sendable {
         if isLiked {
             var request = authorizedRequest(path: "rest/v1/likes", method: "POST", accessToken: accessToken)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("return=representation", forHTTPHeaderField: "Prefer")
             request.httpBody = try JSONSerialization.data(withJSONObject: ["post_id": postID.uuidString, "user_id": userID.uuidString])
-            let _: EmptyResponse = try await send(request)
+            let _: [LikeRow] = try await send(request)
         } else {
-            let request = authorizedRequest(path: "rest/v1/likes?post_id=eq.\(postID.uuidString)&user_id=eq.\(userID.uuidString)", method: "DELETE", accessToken: accessToken)
-            let _: EmptyResponse = try await send(request)
+            var request = authorizedRequest(path: "rest/v1/likes?post_id=eq.\(postID.uuidString)&user_id=eq.\(userID.uuidString)", method: "DELETE", accessToken: accessToken)
+            request.setValue("return=representation", forHTTPHeaderField: "Prefer")
+            let _: [LikeRow] = try await send(request)
         }
     }
 
