@@ -131,35 +131,59 @@ struct AccountGateView: View {
     }
 }
 
+private enum FeedMode: String, CaseIterable {
+    case forYou = "Для вас"
+    case following = "Подписки"
+}
+
 struct LiveFeedView: View {
     let backend: ProstoTokBackend
     let session: AccountSession
     @State private var posts: [ProstoTokPost] = []
     @State private var error: String?
     @State private var loading = true
+    @State private var mode: FeedMode = .forYou
 
     var body: some View {
         NavigationStack {
-            Group {
-                if loading {
-                    ProgressView("Загружаем ленту…")
-                } else if let error {
-                    ContentUnavailableView("Не удалось загрузить ленту", systemImage: "wifi.exclamationmark", description: Text(error))
-                } else if posts.isEmpty {
-                    ContentUnavailableView("Пока пусто", systemImage: "play.rectangle", description: Text("Опубликуй первое видео, когда загрузка публикаций будет подключена."))
-                } else {
-                    ScrollView(.vertical) {
-                        LazyVStack(spacing: 0) {
-                            ForEach(posts) { post in
-                                PostFeedCard(post: post, backend: backend, session: session)
-                                    .containerRelativeFrame(.vertical)
-                                    .id(post.id)
-                            }
-                        }
-                        .scrollTargetLayout()
+            VStack(spacing: 0) {
+                Picker("Тип ленты", selection: $mode) {
+                    ForEach(FeedMode.allCases, id: \\.self) { item in
+                        Text(item.rawValue).tag(item)
                     }
-                    .scrollTargetBehavior(.paging)
-                    .ignoresSafeArea(edges: .bottom)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.top, 8)
+                .onChange(of: mode) { _, _ in Task { await load() } }
+
+                Group {
+                    if loading {
+                        ProgressView("Загружаем ленту…")
+                    } else if let error {
+                        ContentUnavailableView("Не удалось загрузить ленту", systemImage: "wifi.exclamationmark", description: Text(error))
+                    } else if posts.isEmpty {
+                        ContentUnavailableView(
+                            mode == .forYou ? "Пока пусто" : "Нет публикаций от подписок",
+                            systemImage: "play.rectangle",
+                            description: Text(mode == .forYou
+                                ? "Здесь появятся последние публикации сообщества."
+                                : "Найди интересных авторов во вкладке «Друзья» и подпишись на них.")
+                        )
+                    } else {
+                        ScrollView(.vertical) {
+                            LazyVStack(spacing: 0) {
+                                ForEach(posts) { post in
+                                    PostFeedCard(post: post, backend: backend, session: session)
+                                        .containerRelativeFrame(.vertical)
+                                        .id(post.id)
+                                }
+                            }
+                            .scrollTargetLayout()
+                        }
+                        .scrollTargetBehavior(.paging)
+                        .ignoresSafeArea(edges: .bottom)
+                    }
                 }
             }
             .navigationTitle("Лента")
@@ -176,7 +200,13 @@ struct LiveFeedView: View {
         loading = true
         defer { loading = false }
         do {
-            posts = try await backend.fetchLatestPosts(accessToken: session.accessToken)
+            switch mode {
+            case .forYou:
+                posts = try await backend.fetchLatestPosts(accessToken: session.accessToken)
+            case .following:
+                let followedIDs = try await backend.fetchFollowedIDs(userID: session.userID, accessToken: session.accessToken)
+                posts = try await backend.fetchPostsByAuthors(userIDs: followedIDs, accessToken: session.accessToken)
+            }
             error = nil
         } catch {
             self.error = error.localizedDescription
