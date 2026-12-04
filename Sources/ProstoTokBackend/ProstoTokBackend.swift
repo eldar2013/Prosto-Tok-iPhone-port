@@ -38,6 +38,27 @@ public struct ProstoTokPost: Decodable, Identifiable, Sendable {
     }
 }
 
+
+public struct ProstoTokComment: Decodable, Identifiable, Sendable {
+    public let id: UUID
+    public let postID: UUID
+    public let authorID: UUID
+    public let body: String
+    public let createdAt: Date
+    enum CodingKeys: String, CodingKey {
+        case id, body
+        case postID = "post_id"
+        case authorID = "author_id"
+        case createdAt = "created_at"
+    }
+}
+
+private struct LikeRow: Decodable {
+    let userID: UUID
+    enum CodingKeys: String, CodingKey { case userID = "user_id" }
+}
+private struct EmptyResponse: Decodable {}
+
 private struct StorageUploadResponse: Decodable { let Key: String? }
 
 /// Supabase Auth + PostgREST + Storage adapter. The anon key is public; database RLS is mandatory.
@@ -75,6 +96,48 @@ public struct ProstoTokBackend: Sendable {
         return try await send(request)
     }
 
+
+
+    public func fetchLikeUserIDs(postID: UUID, accessToken: String) async throws -> [UUID] {
+        let request = authorizedRequest(path: "rest/v1/likes?select=user_id&post_id=eq.\(postID.uuidString)", method: "GET", accessToken: accessToken)
+        let rows: [LikeRow] = try await send(request)
+        return rows.map(\.userID)
+    }
+
+    public func setLike(postID: UUID, userID: UUID, isLiked: Bool, accessToken: String) async throws {
+        if isLiked {
+            var request = authorizedRequest(path: "rest/v1/likes", method: "POST", accessToken: accessToken)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: ["post_id": postID.uuidString, "user_id": userID.uuidString])
+            let _: EmptyResponse = try await send(request)
+        } else {
+            let request = authorizedRequest(path: "rest/v1/likes?post_id=eq.\(postID.uuidString)&user_id=eq.\(userID.uuidString)", method: "DELETE", accessToken: accessToken)
+            let _: EmptyResponse = try await send(request)
+        }
+    }
+
+    public func fetchComments(postID: UUID, accessToken: String) async throws -> [ProstoTokComment] {
+        let request = authorizedRequest(path: "rest/v1/comments?select=id,post_id,author_id,body,created_at&post_id=eq.\(postID.uuidString)&order=created_at.asc", method: "GET", accessToken: accessToken)
+        return try await send(request)
+    }
+
+    public func addComment(postID: UUID, authorID: UUID, body: String, accessToken: String) async throws -> ProstoTokComment {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 1000 else { throw BackendError.invalidInput }
+        var request = authorizedRequest(path: "rest/v1/comments?select=id,post_id,author_id,body,created_at", method: "POST", accessToken: accessToken)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("return=representation", forHTTPHeaderField: "Prefer")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["post_id": postID.uuidString, "author_id": authorID.uuidString, "body": trimmed])
+        let result: [ProstoTokComment] = try await send(request)
+        guard let comment = result.first else { throw BackendError.invalidResponse }
+        return comment
+    }
+
+    private func authorizedRequest(path: String, method: String, accessToken: String) -> URLRequest {
+        var request = makeRequest(path: path, method: method)
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        return request
+    }
 
     public func uploadMedia(data: Data, fileName: String, contentType: String, userID: UUID, accessToken: String) async throws -> URL {
         let safeName = fileName.replacingOccurrences(of: "/", with: "_")
@@ -126,10 +189,12 @@ public struct ProstoTokBackend: Sendable {
 
 public enum BackendError: Error, LocalizedError, Sendable {
     case invalidResponse
+    case invalidInput
     case requestFailed(status: Int, message: String)
     public var errorDescription: String? {
         switch self {
         case .invalidResponse: return "The server returned an invalid response."
+        case .invalidInput: return "Комментарий должен содержать от 1 до 1000 символов."
         case let .requestFailed(status, message): return "Backend request failed (HTTP \(status)): \(message)"
         }
     }
