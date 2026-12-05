@@ -25,6 +25,14 @@ Static archive inspection confirms:
 
 The archive must not be treated as a known-good installable baseline. Static inspection does not establish provenance, installation, launch, login, or runtime compatibility.
 
+## Device test matrix
+
+| Device | iOS version | Role | Compatibility status |
+|---|---|---|---|
+| iPhone 12 | 27.2.1 | First physical-device target | Not tested; recorded from user report |
+
+The reported device and OS version define the first target for a future proof-of-concept test. They do not establish that the supplied TikTok IPA or a future modified build can install or run on this device. Record the exact build only after a real signed test artifact exists.
+
 ## CI status
 
 The latest GitHub Actions run checked for the current documentation commit completed successfully:
@@ -40,7 +48,7 @@ This workflow validates the historical standalone SwiftUI/Supabase prototype. It
 |---|---|---|
 | Identify supplied package | Complete | Version, bundle ID, archive hash recorded |
 | Verify main app signature/provisioning | Blocked | A package with verifiable signing state and legitimate provenance |
-| Confirm device/iOS compatibility | Not tested | Exact target iPhone and iOS version, then on-device baseline test |
+| Confirm device/iOS compatibility | Not tested | Install and launch a legitimate test artifact on the recorded iPhone 12 / iOS 27.2.1 |
 | Establish permitted integration path | Blocked | A supported extension/integration mechanism; no DRM, signature, account-security, or anti-abuse bypass |
 | Define owner feature list | Pending | Explicit list of desired mod features |
 | Produce modified IPA | Not started | Only after a feasible and permitted implementation path is established |
@@ -52,6 +60,6 @@ This workflow validates the historical standalone SwiftUI/Supabase prototype. It
 2. Do not patch proprietary TikTok binaries, inject jailbreak tweaks, or attempt to defeat DRM or integrity checks.
 3. Investigate documented iOS extension points and other permitted integration routes. An ordinary Safari web extension is not a plugin interface into TikTok's feed or player.
 4. Classify each requested feature as Supported, Experimental, or Unavailable based on an actual supported route.
-5. If a permitted route exists, build a minimal proof of concept and test it on a real device before promising an IPA.
+5. If a permitted route exists, build a minimal proof of concept and test it on the recorded iPhone 12 before promising an IPA.
 
 The user's desired distribution model remains unchanged: the user signs a finished IPA locally with their own compatible sideloading tool. No Apple ID password, 2FA code, or private signing key should be requested or stored.
