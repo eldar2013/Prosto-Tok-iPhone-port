@@ -27,7 +27,7 @@ jobs:
         run: python3 -m unittest discover -s tests -v
 
       - name: Build arm64 iOS runtime dylib
-        run: tools/build_runtime.sh
+        run: bash tools/build_runtime.sh
 
       - name: Upload unsigned runtime dylib
         uses: actions/upload-artifact@v4
