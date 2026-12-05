@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SDK_PATH="$(xcrun --sdk iphoneos --show-sdk-path)"
-OUT_DIR="\${1:-$ROOT/build/runtime}"
+OUT_DIR="${1:-$ROOT/build/runtime}"
 mkdir -p "$OUT_DIR"
 
 xcrun --sdk iphoneos clang \
