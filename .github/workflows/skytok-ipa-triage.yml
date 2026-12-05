@@ -2,6 +2,11 @@ name: Analyze SkyTok IPA archive
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/**'
+      - '.github/workflows/skytok-ipa-triage.yml'
 
 permissions:
   contents: read
