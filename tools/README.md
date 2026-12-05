@@ -5,9 +5,9 @@ This helper lets you generate a compact static report from the large release arc
 ## Run
 
 1. Download `VK.-2.2-unsigned.zip` from the project's [Test release](https://github.com/eldar2013/Prosto-Tok-iPhone-port/releases/tag/Test).
-2. Keep the ZIP intact. Do not install or launch the app for this audit.
+2. Extract the outer ZIP locally. Inside it, locate the `.ipa` file. Do not install or launch the app for this audit.
 3. Install Python 3.9 or newer if needed.
-4. From the repository root, run:
+4. From the repository root, run the script against the extracted `.ipa` file:
 
 ```bash
 python3 tools/ipa_triage.py "/full/path/to/VK.-2.2-unsigned.zip"
