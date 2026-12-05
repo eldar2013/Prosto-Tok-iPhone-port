@@ -1,6 +1,6 @@
 # Prosto Tok iOS: feature feasibility and device test plan
 
-**Status:** initial engineering assessment  
+**Status:** updated after official iOS/TikTok integration research  
 **Date:** 2026-12-05
 
 ## Product constraint
@@ -9,7 +9,9 @@ The target remains the official TikTok app, its existing accounts, and TikTok-op
 
 On a stock, non-jailbroken iPhone, iOS does not provide a public third-party API that lets another app inject code into TikTok, hook its internal Objective-C classes, replace its feed/player UI, or alter its network behavior. An iOS app extension runs in its documented host/context; a Safari Web Extension is not an extension point inside TikTok.
 
-Therefore, the Android/Jailbreak tweak feature list is a reference for desired behavior, not an implementation plan that can be copied into an ordinary IPA. This is the main feasibility gate. Do not start binary patching, dynamic-library injection, DRM circumvention, signature bypass, or private server API work.
+The official TikTok OpenSDK provides Login Kit and Share Kit for apps that integrate with TikTok. Login Kit is OAuth sign-in to the integrating app, with basic profile scopes and additional scopes subject to approval. Share Kit sends media from the integrating app to TikTok. Content Posting API supports publishing or draft uploads under TikTok's app setup, testing, and review requirements. None of these APIs is a plugin system for the official TikTok app.
+
+See [IOS_INTEGRATION_RESEARCH.md](IOS_INTEGRATION_RESEARCH.md) for the documented integration points, official source links, and engineering decision.
 
 ## Initial feature classification
 
@@ -42,20 +44,24 @@ Status definitions:
 
 ## Engineering decision gate
 
-Before producing an IPA, choose one of these honest product paths:
+The research found no supported no-jailbreak route to modify the original TikTok app. Do not silently substitute another product and call it the requested mod.
 
-1. **Stock-iOS companion:** a separate utility app with only documented integrations such as Share Sheet, Shortcuts, and LocalAuthentication. It cannot replace TikTok's UI or modify its feed.
-2. **Official TikTok app modification:** requires a supported integration/permission from TikTok or a different device environment with its own security and compatibility implications. No supported no-jailbreak injection route has been established.
+1. **Stock-iOS companion:** a separate utility app with documented integrations such as Share Sheet, TikTok Login Kit/Share Kit, and LocalAuthentication. It cannot replace TikTok's UI or modify its feed.
+2. **Official TikTok app modification:** blocked unless TikTok provides an explicit supported integration/extension point or grants authorization covering the required behavior.
 3. **Standalone TikTok-like client:** not equivalent to the requested product; it cannot be assumed to provide TikTok's private account/feed/messaging APIs.
 
-Do not silently switch to path 1 or 3 and call it the requested TikTok mod.
+Do not start binary patching, dynamic-library injection, DRM circumvention, signature bypass, or private server API work.
 
 ## Real-device test information
 
-For every test device, record:
+First physical-device target recorded from the user:
 
-- iPhone model (e.g. iPhone 13 Pro)
-- exact iOS version/build (Settings → General → About)
+| Device | iOS version | Status |
+|---|---|---|
+| iPhone 12 | 27.2.1 | Not tested; no legitimate Prosto Tok test IPA exists |
+
+For every future test device, record:
+- iPhone model and exact iOS version/build (Settings → General → About)
 - region and language settings
 - whether the official App Store TikTok remains installed
 - sideloading tool and version (ESign, AltStore, etc.)
