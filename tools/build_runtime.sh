@@ -13,7 +13,7 @@ xcrun --sdk iphoneos clang \
   -miphoneos-version-min=15.0 \
   -fobjc-arc \
   -framework Foundation \
-  -Wl,-install_name,@rpath/ProstoTok.dylib \
+  -Wl,-install_name,@executable_path/Frameworks/ProstoTok.dylib \
   "$ROOT/runtime/ProstoTokRuntime.m" \
   -o "$OUT_DIR/ProstoTok.dylib"
 
