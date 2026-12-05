@@ -104,8 +104,10 @@ def inject_load_command(data: bytes, install_name: str) -> bytes:
     if has_load_command(data, install_name):
         return data
 
-    offset, first_fileoff = HEADER_SIZE, len(data)
+    offset, first_fileoff = HEADER_SIZE, None
     for _ in range(ncmds):
+        if offset + 8 > end:
+            raise PatchError("Malformed Mach-O load command table")
         cmd, size = struct.unpack_from("<II", data, offset)
         if size < 8 or offset + size > end:
             raise PatchError("Malformed Mach-O load command table")
@@ -115,8 +117,10 @@ def inject_load_command(data: bytes, install_name: str) -> bytes:
             fileoff = struct.unpack_from("<Q", data, offset + 40)[0]
             filesize = struct.unpack_from("<Q", data, offset + 48)[0]
             if fileoff and filesize:
-                first_fileoff = min(first_fileoff, fileoff)
+                first_fileoff = fileoff if first_fileoff is None else min(first_fileoff, fileoff)
         offset += size
+    if first_fileoff is None:
+        raise PatchError("Mach-O has no non-empty file-backed segment after the header; refusing unsafe injection")
 
     name = install_name.encode("utf-8") + b"\0"
     command_size = (DYLIB_COMMAND_SIZE + len(name) + 7) & ~7
