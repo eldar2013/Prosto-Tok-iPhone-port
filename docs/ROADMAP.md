@@ -12,9 +12,11 @@ See [PROSTO_TOK_MOD_DIRECTION.md](PROSTO_TOK_MOD_DIRECTION.md).
 
 ## Phase 1: Feasibility audit
 
-- [ ] Obtain the exact TikTok iOS IPA version from a legitimate source, provided by the project owner.
+- [x] Receive a TikTok iOS IPA from the project owner and record its package version; provenance still requires confirmation.
+- [x] Complete a static structure/signing-metadata audit of TikTok 47.4.0 (474032). See [IPA_AUDIT_47_4_0.md](IPA_AUDIT_47_4_0.md).
 - [ ] Record the target iOS versions and devices.
 - [ ] Determine whether the official TikTok App Store installation must coexist with the modified IPA.
+- [ ] Validate a clean, unmodified baseline with a user-side signing workflow on a test device; the supplied ESign-processed IPA is not yet a verified installable baseline.
 - [ ] Evaluate supported sideloading/signing workflows and their limitations.
 - [ ] Identify which integration approaches are supported, experimental, or unavailable without jailbreak.
 - [ ] Do not attempt to bypass DRM, account security, anti-abuse controls, or server authorization.
