@@ -20,7 +20,9 @@ See [docs/IOS_INTEGRATION_RESEARCH.md](docs/IOS_INTEGRATION_RESEARCH.md) for res
 
 See [docs/SKYTOK_BINARY_REVIEW.md](docs/SKYTOK_BINARY_REVIEW.md) for the static review of the supplied SkyTok-containing IPA, including region feature strings and the portability limits of its tweak architecture.
 
-See [docs/SKYSTORE_1_4_3_REVIEW.md](docs/SKYSTORE_1_4_3_REVIEW.md) for the direct static analysis of the user-supplied SkyStore 1.4.3 patcher IPA and the resulting Prosto Tok IPA-pipeline plan.
+See [docs/SKYSTORE_1_4_3_REVIEW.md](docs/SKYSTORE_1_4_3_REVIEW.md) for the direct static analysis of the user-supplied SkyStore 1.4.3 patcher IPA.
+
+See [docs/IPA_PATCHER.md](docs/IPA_PATCHER.md) for the first implementation of the independent unsigned IPA patcher, its manifest format, limitations, and tests.
 
 ## Reference projects
 
