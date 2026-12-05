@@ -12,6 +12,8 @@ A static audit has been completed for the supplied TikTok 47.4.0 (474032) IPA. T
 
 See [docs/PROSTO_TOK_MOD_DIRECTION.md](docs/PROSTO_TOK_MOD_DIRECTION.md) for the agreed product definition, constraints, and required inputs.
 
+See [docs/TEST_READINESS.md](docs/TEST_READINESS.md) for the verified archive facts, current CI scope, and the gates required before an on-device IPA test.
+
 ## Reference projects
 
 - Android project: [eldar2013/Prosto-Tok](https://github.com/eldar2013/Prosto-Tok)
