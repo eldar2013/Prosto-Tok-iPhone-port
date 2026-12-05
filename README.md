@@ -14,6 +14,8 @@ See [docs/PROSTO_TOK_MOD_DIRECTION.md](docs/PROSTO_TOK_MOD_DIRECTION.md) for the
 
 See [docs/TEST_READINESS.md](docs/TEST_READINESS.md) for the verified archive facts, current CI scope, and the gates required before an on-device IPA test.
 
+See [docs/FEATURE_FEASIBILITY.md](docs/FEATURE_FEASIBILITY.md) for the initial feature-by-feature feasibility assessment and real-device test plan.
+
 ## Reference projects
 
 - Android project: [eldar2013/Prosto-Tok](https://github.com/eldar2013/Prosto-Tok)
