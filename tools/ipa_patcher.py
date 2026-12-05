@@ -155,6 +155,8 @@ def validate_manifest(raw: bytes) -> dict:
         manifest = json.loads(raw.decode("utf-8"))
     except Exception as exc:
         raise PatchError(f"mod.json is not valid UTF-8 JSON: {exc}") from exc
+    if not isinstance(manifest, dict):
+        raise PatchError("mod.json root must be a JSON object")
     allowed = {"schema_version", "bundle_id", "tiktok_versions", "dylib",
                "frameworks", "url_schemes", "info_plist_additions"}
     unknown = set(manifest) - allowed
@@ -173,8 +175,8 @@ def validate_manifest(raw: bytes) -> dict:
     if not isinstance(versions, list) or not versions or not all(isinstance(v, str) for v in versions):
         raise PatchError("tiktok_versions must list exact TikTok versions")
     frameworks = manifest.get("frameworks", [])
-    if not isinstance(frameworks, list):
-        raise PatchError("frameworks must be an array")
+    if not isinstance(frameworks, list) or not all(isinstance(x, str) for x in frameworks):
+        raise PatchError("frameworks must be an array of relative path strings")
     manifest["frameworks"] = [safe_member(x) for x in frameworks]
     if not all(x.endswith(".framework") for x in manifest["frameworks"]):
         raise PatchError("frameworks entries must be .framework directories")
@@ -232,8 +234,8 @@ def patch_ipa(input_path: str, mod_path: str, output_path: str) -> dict:
                 relative = member[len(prefix):]
                 if relative:
                     destination = app_root + "Frameworks/" + PurePosixPath(framework).name + "/" + relative
-                    if destination in replacements:
-                        raise PatchError(f"Duplicate mod destination: {destination}")
+                    if destination in replacements or destination in ipa.namelist():
+                        raise PatchError(f"Refusing to overwrite an existing or duplicate app file: {destination}")
                     replacements[destination] = read_member(mod, member)
 
         if manifest["info_plist_additions"] or manifest["url_schemes"]:
