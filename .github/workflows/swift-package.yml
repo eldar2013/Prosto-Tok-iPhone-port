@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-build-\${{ github.workflow }}-\${{ github.ref }}
+  group: ios-build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -25,6 +25,9 @@ jobs:
 
       - name: Run IPA patcher tests
         run: python3 -m unittest discover -s tests -v
+
+      - name: Build arm64 iOS runtime dylib
+        run: tools/build_runtime.sh
 
       - name: Show Xcode and Swift versions
         run: |
