@@ -14,7 +14,9 @@ See [docs/PROSTO_TOK_MOD_DIRECTION.md](docs/PROSTO_TOK_MOD_DIRECTION.md) for the
 
 See [docs/TEST_READINESS.md](docs/TEST_READINESS.md) for the verified archive facts, current CI scope, and the gates required before an on-device IPA test.
 
-See [docs/FEATURE_FEASIBILITY.md](docs/FEATURE_FEASIBILITY.md) for the initial feature-by-feature feasibility assessment and real-device test plan.
+See [docs/FEATURE_FEASIBILITY.md](docs/FEATURE_FEASIBILITY.md) for the feature-by-feature feasibility assessment and real-device test plan.
+
+See [docs/IOS_INTEGRATION_RESEARCH.md](docs/IOS_INTEGRATION_RESEARCH.md) for research into Apple's documented iOS extension points and TikTok's official SDKs. The current finding is that no supported stock-iOS plugin route into TikTok's native feed/player has been identified.
 
 ## Reference projects
 
