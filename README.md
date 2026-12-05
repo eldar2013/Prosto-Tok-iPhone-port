@@ -16,7 +16,12 @@ See [docs/TEST_READINESS.md](docs/TEST_READINESS.md) for the verified archive fa
 
 See [docs/FEATURE_FEASIBILITY.md](docs/FEATURE_FEASIBILITY.md) for the feature-by-feature feasibility assessment and real-device test plan.
 
-See [docs/IOS_INTEGRATION_RESEARCH.md](docs/IOS_INTEGRATION_RESEARCH.md) for research into Apple's documented iOS extension points and TikTok's official SDKs. The current finding is that no supported stock-iOS plugin route into TikTok's native feed/player has been identified.\n\nSee [docs/SKYTOK_BINARY_REVIEW.md](docs/SKYTOK_BINARY_REVIEW.md) for the static review of the supplied SkyTok-containing IPA, including the region feature strings and the portability limits of its tweak architecture.\n
+See [docs/IOS_INTEGRATION_RESEARCH.md](docs/IOS_INTEGRATION_RESEARCH.md) for research into Apple's documented iOS extension points and TikTok's official SDKs. The current finding is that no supported stock-iOS plugin route into TikTok's native feed/player has been identified.
+
+See [docs/SKYTOK_BINARY_REVIEW.md](docs/SKYTOK_BINARY_REVIEW.md) for the static review of the supplied SkyTok-containing IPA, including region feature strings and the portability limits of its tweak architecture.
+
+See [docs/SKYSTORE_1_4_3_REVIEW.md](docs/SKYSTORE_1_4_3_REVIEW.md) for the direct static analysis of the user-supplied SkyStore 1.4.3 patcher IPA and the resulting Prosto Tok IPA-pipeline plan.
+
 ## Reference projects
 
 - Android project: [eldar2013/Prosto-Tok](https://github.com/eldar2013/Prosto-Tok)
