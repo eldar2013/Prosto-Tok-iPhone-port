@@ -32,6 +32,9 @@ jobs:
         run: |
           python3 tools/ipa_triage.py VK.-2.2-unsigned.zip --out ipa-triage-report
 
+      - name: Inspect SkyTok binary strings
+        run: python3 tools/skytok_string_triage.py VK.-2.2-unsigned.zip --out ipa-triage-report
+
       - name: Upload reports
         uses: actions/upload-artifact@v4
         with:
@@ -39,5 +42,7 @@ jobs:
           path: |
             ipa-triage-report/ipa-triage.md
             ipa-triage-report/ipa-triage.json
+            ipa-triage-report/skytok-string-triage.md
+            ipa-triage-report/skytok-string-triage.json
           if-no-files-found: error
           retention-days: 14
