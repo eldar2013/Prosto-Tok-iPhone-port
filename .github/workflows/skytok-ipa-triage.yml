@@ -1,0 +1,43 @@
+name: Analyze SkyTok IPA archive
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skytok-ipa-triage
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    name: Static IPA archive analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            "https://github.com/eldar2013/Prosto-Tok-iPhone-port/releases/download/Test/VK.-2.2-unsigned.zip" \
+            --output VK.-2.2-unsigned.zip
+          echo "a46e8aed1dc530c279afc523c1971b2f1a0e2d006cdc64160e4a0dcc07c2e73a  VK.-2.2-unsigned.zip" | sha256sum --check -
+
+      - name: Run read-only triage
+        run: |
+          python3 tools/ipa_triage.py VK.-2.2-unsigned.zip --out ipa-triage-report
+
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: skytok-ipa-triage-report
+          path: |
+            ipa-triage-report/ipa-triage.md
+            ipa-triage-report/ipa-triage.json
+          if-no-files-found: error
+          retention-days: 14
