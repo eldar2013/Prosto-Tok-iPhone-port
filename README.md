@@ -24,6 +24,8 @@ See [docs/SKYSTORE_1_4_3_REVIEW.md](docs/SKYSTORE_1_4_3_REVIEW.md) for the direc
 
 See [docs/IPA_PATCHER.md](docs/IPA_PATCHER.md) for the first implementation of the independent unsigned IPA patcher, its manifest format, limitations, and tests.
 
+See [docs/RUNTIME_BOOTSTRAP.md](docs/RUNTIME_BOOTSTRAP.md) for the minimal arm64 runtime dylib bootstrap and its device-test gates.
+
 ## Reference projects
 
 - Android project: [eldar2013/Prosto-Tok](https://github.com/eldar2013/Prosto-Tok)
