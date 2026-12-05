@@ -8,7 +8,7 @@ The intended result is a modified IPA that users sign with their own compatible 
 
 The repository began as a standalone SwiftUI/Supabase social-app prototype. That implementation is now **on hold** and is retained as historical work; it is not the target product.
 
-A static audit has been completed for the supplied TikTok 47.4.0 (474032) IPA. The package is ESign-processed and its main app signature/provisioning state cannot be verified from the archive, so it is not yet a known-good installable baseline. No IPA modification or installation compatibility is claimed. See [docs/IPA_AUDIT_47_4_0.md](docs/IPA_AUDIT_47_4_0.md).
+A static audit was completed for the previously supplied TikTok 47.4.0 (474032) IPA. Its main app signature/provisioning state was not verified, so it is not a known-good installable baseline. The independent IPA patcher and an arm64 runtime bootstrap now exist; unit tests pass and CI builds the dylib artifact. The patcher has not yet been run against the original TikTok IPA in this workspace, and no on-device compatibility is claimed. See [docs/IPA_AUDIT_47_4_0.md](docs/IPA_AUDIT_47_4_0.md), [docs/IPA_PATCHER.md](docs/IPA_PATCHER.md), and [docs/RUNTIME_BOOTSTRAP.md](docs/RUNTIME_BOOTSTRAP.md).
 
 See [docs/PROSTO_TOK_MOD_DIRECTION.md](docs/PROSTO_TOK_MOD_DIRECTION.md) for the agreed product definition, constraints, and required inputs.
 
