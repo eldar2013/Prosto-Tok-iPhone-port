@@ -127,6 +127,20 @@ class EndToEndTests(unittest.TestCase):
                 binary = archive.read("Payload/TikTok.app/TikTok")
                 self.assertTrue(has_load_command(binary, "@executable_path/Frameworks/ProstoTok.dylib"))
 
+    def test_refuses_prepatched_app_with_existing_embedded_dylib(self):
+        with tempfile.TemporaryDirectory() as folder:
+            ipa, mod, output = self.make_inputs(folder)
+            prepatched = os.path.join(folder, "prepatched.ipa")
+            with zipfile.ZipFile(ipa) as source, zipfile.ZipFile(prepatched, "w") as target:
+                for item in source.infolist():
+                    payload = source.read(item.filename)
+                    if item.filename == "Payload/TikTok.app/TikTok":
+                        payload = inject_load_command(payload, "@rpath/ASJTok.dylib")
+                    target.writestr(item, payload)
+                target.writestr("Payload/TikTok.app/Frameworks/ASJTok.dylib", synthetic_macho())
+            with self.assertRaisesRegex(PatchError, "already links standalone embedded dylib"):
+                patch_ipa(prepatched, mod, output)
+
     def test_refuses_wrong_tiktok_version(self):
         with tempfile.TemporaryDirectory() as folder:
             ipa, mod, output = self.make_inputs(folder, "47.9.0")
