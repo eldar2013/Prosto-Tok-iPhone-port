@@ -20,7 +20,7 @@ The archive's main executable is a thin arm64 Mach-O. Its load-command table end
 - No Prosto Tok IPA has been built and tested on a device.
 - The supplied SkyStore 1.4.3 binary exposes manifest-related names, but its complete `mod.json` schema was not recovered. The format below is a new, deliberately small Prosto Tok format. It is not claimed to be SkyStore-compatible.
 - Framework payload copying is implemented as a packaging operation, but each framework's binary architecture and runtime dependencies still need a separate validation pass.
-- The patcher does not yet reject an IPA that already contains third-party injected dylibs. Until that guard is implemented, only use a verified clean TikTok IPA as input.
+- The patcher now detects and rejects a standalone dylib linked from the app's `Frameworks` directory when that dylib is already present in the input IPA. This prevents accidental layering of a second mod runtime. The guard is intentionally conservative and should be expanded if future clean TikTok builds use additional standalone dylibs.
 
 ## Prosto Tok mod ZIP format, schema version 1
 
