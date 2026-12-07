@@ -99,6 +99,44 @@ def has_load_command(data: bytes, install_name: str) -> bool:
     return False
 
 
+def linked_dylibs(data: bytes) -> list[str]:
+    """Return dylib install names referenced by the Mach-O load-command table."""
+    ncmds, sizeofcmds, _ = parse_arm64(data, "Mach-O")
+    offset, end = HEADER_SIZE, HEADER_SIZE + sizeofcmds
+    names: list[str] = []
+    dylib_commands = {
+        LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB,
+        0x9,  # LC_LOAD_DYLIB is handled above; retained for explicit table clarity
+        0x8000001F,  # LC_REEXPORT_DYLIB
+        0x80000023,  # LC_LOAD_UPWARD_DYLIB
+    }
+    for _ in range(ncmds):
+        if offset + 8 > end:
+            raise PatchError("Malformed Mach-O load command")
+        cmd, size = struct.unpack_from("<II", data, offset)
+        if size < 8 or offset + size > end:
+            raise PatchError("Malformed Mach-O load command size")
+        if cmd in dylib_commands and size >= DYLIB_COMMAND_SIZE:
+            name_offset = struct.unpack_from("<I", data, offset + 8)[0]
+            if 24 <= name_offset < size:
+                name = data[offset + name_offset:offset + size].split(b"\\0", 1)[0]
+                names.append(name.decode("utf-8", "replace"))
+        offset += size
+    return names
+
+
+def find_preexisting_embedded_dylibs(binary: bytes, app_root: str, archive_names: set[str]) -> list[str]:
+    """Detect standalone dylibs already embedded and linked from the app Frameworks directory."""
+    found = []
+    for install_name in linked_dylibs(binary):
+        if not install_name.startswith("@rpath/") or not install_name.endswith(".dylib"):
+            continue
+        candidate = app_root + "Frameworks/" + PurePosixPath(install_name).name
+        if candidate in archive_names:
+            found.append(candidate)
+    return sorted(set(found))
+
+
 def inject_load_command(data: bytes, install_name: str) -> bytes:
     ncmds, sizeofcmds, end = parse_arm64(data, "TikTok executable")
     if has_load_command(data, install_name):
@@ -218,6 +256,13 @@ def patch_ipa(input_path: str, mod_path: str, output_path: str) -> dict:
         parse_arm64(dylib, "Mod dylib")
         executable_path = app_root + executable
         binary = read_member(ipa, executable_path)
+        preexisting = find_preexisting_embedded_dylibs(binary, app_root, set(ipa.namelist()))
+        if preexisting:
+            raise PatchError(
+                "Target IPA already links standalone embedded dylib(s): "
+                + ", ".join(preexisting)
+                + ". Use a clean TikTok IPA; refusing to layer another mod runtime."
+            )
         dylib_name = PurePosixPath(manifest["dylib"]).name
         install_name = "@executable_path/Frameworks/" + dylib_name
         patched_binary = inject_load_command(binary, install_name)
