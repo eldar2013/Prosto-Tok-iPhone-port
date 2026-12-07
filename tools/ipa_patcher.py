@@ -106,7 +106,6 @@ def linked_dylibs(data: bytes) -> list[str]:
     names: list[str] = []
     dylib_commands = {
         LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB,
-        0x9,  # LC_LOAD_DYLIB is handled above; retained for explicit table clarity
         0x8000001F,  # LC_REEXPORT_DYLIB
         0x80000023,  # LC_LOAD_UPWARD_DYLIB
     }
@@ -119,7 +118,7 @@ def linked_dylibs(data: bytes) -> list[str]:
         if cmd in dylib_commands and size >= DYLIB_COMMAND_SIZE:
             name_offset = struct.unpack_from("<I", data, offset + 8)[0]
             if 24 <= name_offset < size:
-                name = data[offset + name_offset:offset + size].split(b"\\0", 1)[0]
+                name = data[offset + name_offset:offset + size].split(b"\0", 1)[0]
                 names.append(name.decode("utf-8", "replace"))
         offset += size
     return names
