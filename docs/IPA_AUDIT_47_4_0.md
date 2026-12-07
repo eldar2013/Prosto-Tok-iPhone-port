@@ -1,12 +1,14 @@
 # TikTok IPA audit: 47.4.0 (474032)
 
-**Audit date:** 2026-12-05  
+**Audit date:** 2026-12-07  
 **Input file:** `tiktok-v47.4.0-iosvizor.ipa`  
-**SHA-256:** `341ee1309c792640db64fa749787e406bbe8805e7c01e1fb802135570c49ed9c`
+**SHA-256:** `341ee1309c792640db64fa749787e406bbe8805e7c01e1fb802135570c49ed9c`  
+**Archive size:** 500,996,372 bytes  
+**ZIP entries:** 2,924
 
-This is a static package-structure audit. It does not execute the app, validate TikTok account access, establish the legal provenance of the package, or prove that the IPA can be installed on a device.
+This is a static package audit. The app and its embedded libraries were not executed. The audit does not establish provenance, safety, valid signing, or device compatibility.
 
-## 1. Identity and package facts
+## 1. Identity
 
 | Field | Observed value |
 |---|---|
@@ -17,71 +19,79 @@ This is a static package-structure audit. It does not execute the app, validate 
 | Main executable | `TikTok` |
 | Main executable size | 66,720 bytes |
 | Main app declared MinimumOSVersion | `10.0` |
-| Supported device family | iPhone and iPad |
-| Required architecture capability | arm64 |
+| Device family | iPhone and iPad |
+| Main executable architecture | thin arm64 |
 
-The IPA contains the original TikTok bundle identifier. A sideloaded copy using this identifier may conflict with an App Store installation of TikTok. Changing it is not a harmless rename: keychain access groups, URL routing, push, app groups, and other integrations may depend on the original identity.
+## 2. Important correction: this is not a clean TikTok IPA
 
-## 2. Application layout
+The package already contains a third-party modification:
 
-- The small `TikTok` executable loads `@rpath/MusicallyCore.framework/MusicallyCore`.
-- `MusicallyCore` is approximately 881 MB in this package and is the dominant application framework.
-- The app includes 16 top-level embedded frameworks, plus numerous resource and feature bundles.
-- The embedded Safari web extension is `OpenTikTokSafariExtension.appex`, with bundle ID `com.zhiliaoapp.musically.OpenTikTok.Extension`.
-- The Safari extension is specifically a Safari web extension. Its presence does not provide a general-purpose plugin interface for changing TikTok's own feed, player, comments, or account behavior.
+- `Payload/TikTok.app/Frameworks/ASJTok.dylib` exists and is 1,269,216 bytes.
+- The main `TikTok` executable has an `LC_LOAD_WEAK_DYLIB` entry for `@rpath/ASJTok.dylib`.
+- Its run-path list includes `@executable_path/Frameworks`, which resolves that dependency to the bundled file.
+- The embedded ASJTok binary is a thin arm64 Mach-O.
+- Printable strings in ASJTok include preference keys and UI text for ad removal, downloads, profile tools, direct-message privacy, playback, stories, and region settings. These strings are evidence of implemented feature surfaces, not proof that every feature works in this TikTok build.
 
-The package is therefore not a small app with a replaceable UI. Most application behavior is coupled to a very large proprietary framework and its embedded dependencies.
+The ASJTok binary contains the string `ASJTok-1.3_47.0.0.dylib`. This is a version-related string only; it does not prove that the binary is compatible with TikTok 47.4.0. The archive's filename `iosvizor` is not proof of provenance.
 
-## 3. Signing and package-integrity observations
+**Engineering consequence:** do not treat this file as an untouched upstream TikTok baseline. Injecting ProstoTok into it would create a layered modification with an existing third-party dylib. That may be useful for static comparison, but it is not the clean baseline required for a controlled first ProstoTok test.
 
-Observed in the supplied archive:
+## 3. Main executable layout
 
-- A `SignedByEsign` marker states that the package was signed by ESign.
-- No `embedded.mobileprovision` file was found.
-- No top-level `Payload/TikTok.app/_CodeSignature/CodeResources` was found, so the main app's current bundle signature cannot be validated from this archive.
-- Some nested frameworks and the Safari extension contain their own `_CodeSignature/CodeResources` files.
-- `SC_Info` FairPlay-related metadata remains in the package.
-- The inspected Mach-O executables/frameworks contain an encryption-info command with `cryptid = 0`. This is a structural observation only. It is not proof of a valid Apple signature, proof of provenance, or permission to bypass any licensing or app-integrity mechanism.
-- The `SC_Info/Manifest.plist` refers to several app extensions that are not present in the supplied `PlugIns` directory. Only `OpenTikTokSafariExtension.appex` is present there. This may indicate package processing or trimming; the reason is not established by static inspection.
+The small app executable loads:
 
-**Conclusion:** the supplied IPA appears to have been post-processed for ESign, but its main app signature and provisioning state are not verifiable from the supplied archive. It must not be treated as a known-good installable baseline. Do not distribute this file as a working Prosto Tok build.
+- `@rpath/MusicallyCore.framework/MusicallyCore`
+- `@rpath/ASJTok.dylib` (weak load)
+- `@executable_path/libswiftIU.dylib`
 
-## 4. Compatibility signals
+The app declares `@executable_path/Frameworks` as a run path. The dominant `MusicallyCore` binary is approximately 881 MB in this archive.
 
-The main Info.plist reports `MinimumOSVersion = 10.0`, but the embedded `MusicallyCore` framework reports `MinimumOSVersion = 15.0`. The app's build metadata also reports `DTSDKName = iphoneos27.0` while `DTPlatformBuild` and `DTSDKBuild` are `24A430`. These metadata values are inconsistent enough that the app-level minimum version must not be used as a reliable device-compatibility promise.
+The main executable has 32 Mach-O load commands and a load-command table ending at byte 2,752. Its first non-empty file-backed segment begins at byte 32,768, leaving 30,016 bytes between the load-command table and that segment. This is a structural measurement, not a guarantee that an edited binary will pass code-signing, dyld, or iOS validation.
 
-A real compatibility result requires testing the exact IPA on the intended iOS release and device, with a valid user-side signing workflow. Static metadata alone cannot establish successful installation, launch, login, push delivery, or normal TikTok operation.
+The main executable reports `cryptid = 0` and has no `LC_CODE_SIGNATURE` command in the inspected Mach-O. ASJTok itself has an `LC_CODE_SIGNATURE` command and reports `cryptid = 0`. These facts do not validate either signature.
 
-## 5. What this audit does and does not establish
+## 4. Signing and package-integrity observations
 
-### Established
+Observed:
 
-- The package identifies itself as TikTok 47.4.0 (474032).
-- It uses TikTok's original bundle identifier.
-- Its main executable loads the large `MusicallyCore` framework.
-- The package has been marked as processed/signed by ESign.
-- The archive does not contain a top-level app CodeResources directory or an embedded provisioning profile.
+- `Payload/TikTok.app/SignedByEsign` is present.
+- No `embedded.mobileprovision` was found.
+- No top-level `Payload/TikTok.app/_CodeSignature/CodeResources` was found.
+- Some nested frameworks and the Safari extension have their own `_CodeSignature/CodeResources` files.
+- The Safari extension is `OpenTikTokSafariExtension.appex`.
+- The app bundle does not provide enough evidence to validate its current main-app signature or provisioning state.
+
+**Conclusion:** the archive appears to have been post-processed and carries an ESign marker, but it is not a known-good installable baseline. Do not distribute it as a working Prosto Tok build.
+
+## 5. What this audit establishes and what it does not
+
+### Established by static inspection
+
+- Package identity is TikTok 47.4.0 (474032), bundle ID `com.zhiliaoapp.musically`.
+- Main executable is thin arm64 and contains a weak load command for ASJTok.
+- ASJTok is already embedded under `Frameworks`.
+- ASJTok contains strings associated with several tweak feature areas, including region settings.
+- The package has an ESign marker but lacks the main app CodeResources directory and an embedded provisioning profile.
 
 ### Not established
 
-- That the package came from an official or otherwise authorized source.
-- That the package installs or launches on any particular iPhone/iOS version.
+- That the IPA came from an official or authorized source.
+- That the ASJTok features function on TikTok 47.4.0.
+- That the package installs or launches on iPhone 12 / iOS 27.2.1.
 - That its current signature or entitlements are valid.
 - That the original App Store TikTok can coexist with it.
-- That arbitrary code injection, runtime hooks, or modification of proprietary TikTok internals will work without jailbreak.
-- That any undocumented TikTok endpoint or internal interface is stable or available for third-party use.
+- That ASJTok source code may legally be copied or modified.
+- That any undocumented TikTok interface or server endpoint is stable.
 
-## 6. Engineering decision
+## 6. Decision and next steps
 
-Do not patch `MusicallyCore`, inject runtime hooks, or produce a release IPA based on this audit alone. This audit intentionally does not attempt to defeat DRM, signature validation, account security, anti-abuse controls, or server authorization.
+1. Keep this archive as a **pre-modified reference sample**, not as the clean release base.
+2. Obtain a clean TikTok IPA from a legitimate source, then record its hash and repeat this audit.
+3. Keep the patcher fail-closed on exact TikTok version and architecture. Detect and report pre-existing third-party dylib load commands instead of silently layering another mod.
+4. Do not inject a SkyTok 47.9.0 binary into TikTok 47.4.0. The exact version compatibility has not been demonstrated.
+5. Implement ProstoTok features only after a clean baseline and a compatible, licensed runtime implementation are available.
+6. Keep signing separate: the user signs the resulting IPA with their own sideloading tool. Never collect Apple ID credentials, private keys, or certificates.
 
-The next safe engineering steps are:
+## 7. Method
 
-1. Obtain a package with a documented, legitimate provenance and record that provenance separately from the filename.
-2. Select the target iOS versions and test devices.
-3. Establish a reproducible user-side signing workflow and validate a clean, unmodified baseline on a test device.
-4. Define the owner's actual feature list.
-5. For each requested feature, classify it as **Supported**, **Experimental**, or **Unavailable** based on documented APIs and a permitted integration path.
-6. Only then decide whether a minimal, harmless proof of concept is technically supportable.
-
-The existing standalone SwiftUI/Supabase prototype remains historical work and is not part of this target architecture.
+The ZIP directory, Info.plist, main executable, Mach-O load commands, ASJTok binary header/load commands, signature marker paths, and printable ASJTok strings were inspected statically. No binary was executed, no app was installed, no code signature was forged or bypassed, and no IPA was modified during this audit.
