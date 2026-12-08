@@ -268,7 +268,7 @@ enum ProstoIPAPatcher {
             let relative = String(fileURL.path.dropFirst(folder.path.count + 1))
             _ = try safeRelativePath(relative)
             if values.isDirectory == true {
-                try archive.addEntry(with: relative.hasSuffix("/") ? relative : relative + "/", type: .directory, uncompressedSize: 0, compressionMethod: .none) { _, _ in Data() }
+                try archive.addEntry(with: relative.hasSuffix("/") ? relative : relative + "/", type: .directory, uncompressedSize: Int64(0), compressionMethod: .none) { _, _ in Data() }
             } else if values.isRegularFile == true {
                 try archive.addEntry(with: relative, relativeTo: folder, compressionMethod: .deflate)
             }
