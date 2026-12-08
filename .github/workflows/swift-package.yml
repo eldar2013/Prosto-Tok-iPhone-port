@@ -29,6 +29,30 @@ jobs:
       - name: Build arm64 iOS runtime dylib
         run: bash tools/build_runtime.sh
 
+      - name: Package bootstrap module ZIP
+        run: |
+          mkdir -p build/mod
+          cp build/runtime/ProstoTok.dylib build/mod/ProstoTok.dylib
+          cat > build/mod/mod.json <<'JSON'
+          {
+            "schema_version": 1,
+            "bundle_id": "com.zhiliaoapp.musically",
+            "tiktok_versions": ["47.4.0"],
+            "dylib": "ProstoTok.dylib",
+            "frameworks": [],
+            "url_schemes": [],
+            "info_plist_additions": {}
+          }
+          JSON
+          (cd build/mod && /usr/bin/zip -qr ../ProstoTok-mod-bootstrap.zip .)
+
+      - name: Upload bootstrap module ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: prostotok-mod-bootstrap
+          path: build/ProstoTok-mod-bootstrap.zip
+          if-no-files-found: error
+
       - name: Upload unsigned runtime dylib
         uses: actions/upload-artifact@v4
         with:
