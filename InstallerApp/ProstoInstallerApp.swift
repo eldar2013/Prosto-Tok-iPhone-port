@@ -200,7 +200,7 @@ private struct FileSelectionCard: View {
                 }
                 Spacer()
                 Image(systemName: filename == nil ? "circle" : "checkmark.circle.fill")
-                    .foregroundStyle(filename == nil ? .secondary : ProstoPalette.yellow)
+                    .foregroundStyle(filename == nil ? Color.gray : ProstoPalette.yellow)
             }
             if let filename {
                 Text(filename)
