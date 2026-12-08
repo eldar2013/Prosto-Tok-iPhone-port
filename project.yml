@@ -31,3 +31,19 @@ targets:
         INFOPLIST_KEY_SUPABASE_URL: "https://ptxowypocatrnftyjyct.supabase.co"
         INFOPLIST_KEY_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_vdCkPLmbDrC6eLbWE5fbtg_i_Frb8pJ"
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+
+  ProstoInstaller:
+    type: application
+    platform: iOS
+    sources:
+      - path: InstallerApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.prostotok.installer
+        PRODUCT_NAME: Prosto Installer
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Prosto Installer
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
