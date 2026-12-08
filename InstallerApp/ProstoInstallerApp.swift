@@ -54,10 +54,10 @@ private struct InstallerHomeView: View {
                         Label("Следующий этап", systemImage: "hammer")
                             .font(.headline)
                             .foregroundStyle(ProstoPalette.yellow)
-                        Text("После выбора файлов Installer проверит совместимость TikTok и модуля, затем соберёт неподписанный IPA.")
+                        Text("Патчер подключён: он проверяет Bundle ID, точную версию TikTok и структуру модуля, затем собирает неподписанный IPA.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        Text("Механизм сборки пока подключается. Эта версия интерфейса не изменяет IPA и не создаёт фиктивный результат.")
+                        Text("Важно: текущий bootstrap-модуль только проверяет загрузку в TikTok. Функции Prosto Tok ещё не реализованы, а готовый IPA пока не проверен на iPhone.")
                             .font(.footnote)
                             .foregroundStyle(.orange)
                     }
