@@ -17,6 +17,8 @@ private struct InstallerHomeView: View {
     @State private var selectingTikTok = false
     @State private var selectingMod = false
     @State private var notice: String?
+    @State private var isPatching = false
+    @State private var patchedIPAURL: URL?
 
     private var canPrepare: Bool {
         tiktokIPA != nil && modArchive != nil
@@ -64,11 +66,12 @@ private struct InstallerHomeView: View {
                     .background(ProstoPalette.panel, in: RoundedRectangle(cornerRadius: 18))
 
                     Button {
-                        notice = "Сборка IPA ещё не подключена. Сейчас доступен этап выбора исходных файлов."
+                        startPatching()
                     } label: {
                         HStack {
-                            Image(systemName: "arrow.down.to.line")
-                            Text("Собрать Prosto Tok IPA")
+                            if isPatching { ProgressView().tint(.black) }
+                            else { Image(systemName: "arrow.down.to.line") }
+                            Text(isPatching ? "Сборка IPA..." : "Собрать Prosto Tok IPA")
                         }
                         .font(.headline)
                         .frame(maxWidth: .infinity)
@@ -79,6 +82,17 @@ private struct InstallerHomeView: View {
                     .foregroundStyle(.black)
                     .disabled(!canPrepare)
                     .opacity(canPrepare ? 1 : 0.55)
+
+                    if let patchedIPAURL {
+                        ShareLink(item: patchedIPAURL) {
+                            Label("Экспортировать неподписанный IPA", systemImage: "square.and.arrow.up")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 15)
+                                .background(ProstoPalette.yellow, in: RoundedRectangle(cornerRadius: 14))
+                                .foregroundStyle(.black)
+                        }
+                    }
 
                     if let notice {
                         Text(notice)
@@ -142,6 +156,34 @@ private struct InstallerHomeView: View {
         }
         .padding(.top, 24)
         .padding(.bottom, 8)
+    }
+
+    private func startPatching() {
+        guard let tiktokIPA, let modArchive, !isPatching else { return }
+        isPatching = true
+        patchedIPAURL = nil
+        notice = "Проверка IPA, модуля и Mach-O..."
+        let output = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ProstoTok-\(UUID().uuidString)-unsigned.ipa")
+        Task {
+            let inputAccess = tiktokIPA.startAccessingSecurityScopedResource()
+            let modAccess = modArchive.startAccessingSecurityScopedResource()
+            defer {
+                if inputAccess { tiktokIPA.stopAccessingSecurityScopedResource() }
+                if modAccess { modArchive.stopAccessingSecurityScopedResource() }
+            }
+            do {
+                let report = try await Task.detached(priority: .userInitiated) {
+                    try ProstoIPAPatcher.patch(inputIPA: tiktokIPA, modZIP: modArchive, outputIPA: output)
+                }.value
+                patchedIPAURL = report.outputURL
+                let megabytes = Double(report.outputBytes) / 1_000_000
+                notice = String(format: "Готово: TikTok %@. Создан неподписанный IPA (%.1f МБ). Перед установкой его нужно подписать.", report.tiktokVersion, megabytes)
+            } catch {
+                notice = error.localizedDescription
+            }
+            isPatching = false
+        }
     }
 
     private func handleTikTokSelection(_ result: Result<[URL], Error>) {
