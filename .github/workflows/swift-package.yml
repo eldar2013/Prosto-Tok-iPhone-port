@@ -57,6 +57,16 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      - name: Build Prosto Installer for Simulator
+        run: |
+          xcodebuild \
+            -project ProstoTok.xcodeproj \
+            -scheme ProstoInstaller \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
       - name: Build Swift package
         run: swift build
 
