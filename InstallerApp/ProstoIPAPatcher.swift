@@ -1,7 +1,7 @@
 import Foundation
 import ZIPFoundation
 
-struct ProstoPatchReport {
+struct ProstoPatchReport: Sendable {
     let bundleIdentifier: String
     let tiktokVersion: String
     let outputURL: URL
