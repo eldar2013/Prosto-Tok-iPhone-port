@@ -23,7 +23,7 @@ permission is obtained, the release policy can be revisited.
 From the repository root:
 
 ```bash
-tools/build_unsigned_ipa.sh \
+bash tools/build_unsigned_ipa.sh \
   --input /path/to/TikTok.ipa \
   --module /path/to/ProstoTok-mod.zip \
   --output ./build/ProstoTok-unsigned.ipa
