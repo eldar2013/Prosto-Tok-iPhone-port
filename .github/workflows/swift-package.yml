@@ -26,6 +26,12 @@ jobs:
       - name: Run IPA patcher tests
         run: python3 -m unittest discover -s tests -v
 
+      - name: Validate maintainer IPA build script
+        run: |
+          bash -n tools/build_unsigned_ipa.sh
+          bash tools/build_unsigned_ipa.sh --help
+          python3 -m py_compile tools/ipa_patcher.py
+
       - name: Build arm64 iOS runtime dylib
         run: bash tools/build_runtime.sh
 
