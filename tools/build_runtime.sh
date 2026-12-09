@@ -7,7 +7,7 @@ mkdir -p "$OUT_DIR"
 xcrun --sdk iphoneos clang \
   -dynamiclib -arch arm64 -isysroot "$SDK_PATH" \
   -miphoneos-version-min=15.0 -fobjc-arc \
-  -framework Foundation -framework UIKit \
+  -framework Foundation -framework UIKit -framework CoreGraphics \
   -Wl,-install_name,@executable_path/Frameworks/ProstoTok.dylib \
   "$ROOT/runtime/ProstoTokRuntime.m" -o "$OUT_DIR/ProstoTok.dylib"
 file "$OUT_DIR/ProstoTok.dylib"
