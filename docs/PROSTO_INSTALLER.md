@@ -2,26 +2,24 @@
 
 ## Current state
 
-The repository now contains a separate SwiftUI application target named `ProstoInstaller` (`com.prostotok.installer`). It has a dark black/graphite interface with yellow accents and two file pickers:
+The repository contains a separate SwiftUI application target named `ProstoInstaller` (`com.prostotok.installer`). It has a dark black/graphite interface with yellow accents and two file pickers:
 
 1. TikTok IPA (`.ipa`)
 2. Prosto Tok module archive (`.zip`)
 
-The selected filenames are shown in the interface. The app currently performs extension checks only.
+The integrated `ProstoIPAPatcher` performs archive extraction, TikTok bundle/version checks, module manifest validation, arm64 Mach-O validation, load-command injection, dylib/framework copying, and unsigned IPA export through the share sheet.
 
-## Not implemented yet
+## Limitations
 
-- Reading and validating the IPA's ZIP structure and `Info.plist`
-- Checking TikTok bundle ID and exact supported version
-- Reading and validating the module manifest
-- Native Mach-O inspection and safe load-command insertion
-- Packaging the patched app into an unsigned IPA
-- Exporting the output through the iOS share sheet
+- Only thin little-endian 64-bit arm64 Mach-O is supported. Fat/universal and arm64e-specific slices are not supported.
+- The patcher does not sign or install the app. The resulting IPA must be signed by the user with a compatible sideloading tool.
+- Existing embedded mod dylibs are rejected to avoid layering multiple mod runtimes.
+- Framework dependencies and runtime compatibility require separate validation.
+- The current Prosto Tok runtime is bootstrap-only: it logs that it loaded and does not implement TikTok feature hooks.
+- No resulting IPA has been validated on a physical iPhone. In particular, iOS 27.2.1 compatibility is not claimed.
 
-The build button intentionally does not claim to patch anything. It reports that the patching engine is not connected yet. The Python CLI patcher in `tools/ipa_patcher.py` remains a separate desktop/CI tool and is not bundled into this iOS app.
+## Maintainer release workflow
 
-## Build
+Normal users should not need this installer if a release package is provided. A maintainer can build one unsigned IPA with `tools/build_unsigned_ipa.sh`; see [RELEASES.md](RELEASES.md).
 
-Generate the Xcode project with XcodeGen, then build scheme `ProstoInstaller` for an iOS Simulator. CI builds this scheme alongside the historical `ProstoTokApp` target.
-
-The app does not sign IPA files. Users will sign a successfully generated unsigned IPA themselves using a compatible sideloading tool.
+The app does not collect Apple ID credentials, certificates, private keys, or provisioning profiles.
