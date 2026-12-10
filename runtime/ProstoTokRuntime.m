@@ -172,8 +172,12 @@ static NSString * const PTDefaultsSuite = @"com.prostotok.runtime";
     [self addAction:@"Резервная копия настроек" detail:@"Экспорт и импорт: будет добавлен" stack:stack action:@selector(showUnavailableFeature)];
     [self addAction:@"Диагностика и журнал" detail:@"Локальная диагностика: будет добавлена" stack:stack action:@selector(showUnavailableFeature)];
 
-    UILabel *footer = [self makeLabel:@"Настройки переключателей сохраняются на устройстве. Интеграция с внутренними экранами TikTok ещё не подключена." size:11 weight:UIFontWeightRegular color:[UIColor colorWithWhite:0.62 alpha:1]];
-    [stack addArrangedSubview:footer];
+    UILabel *statusFooter = [self makeLabel:@"Настройки переключателей сохраняются на устройстве. Интеграция с внутренними экранами TikTok ещё не подключена." size:11 weight:UIFontWeightRegular color:[UIColor colorWithWhite:0.62 alpha:1]];
+    [stack addArrangedSubview:statusFooter];
+
+    [self addSection:@"АВТОРСТВО И ИСТОЧНИКИ" toStack:stack];
+    UILabel *credits = [self makeLabel:@"Функциональный ориентир: SkyTok — © @nebeesny (небесный).\nProsto Tok — независимая реализация для iOS; исходный код SkyTok в модуль не включён. Проект не является официальной сборкой SkyTok и не создан его автором." size:11 weight:UIFontWeightRegular color:[UIColor colorWithWhite:0.72 alpha:1]];
+    [stack addArrangedSubview:credits];
 
     self.toastLabel = [self makeLabel:@"" size:12 weight:UIFontWeightSemibold color:UIColor.blackColor];
     self.toastLabel.backgroundColor = self.accent;
