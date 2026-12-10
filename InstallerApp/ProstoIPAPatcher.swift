@@ -236,7 +236,10 @@ enum ProstoIPAPatcher {
         // a not-yet-created destination file is unreliable on iOS and can make
         // a harmless entry such as "mod.json" appear to escape the root.
         let canonicalRoot = root.standardizedFileURL.resolvingSymlinksInPath()
-        let result = canonicalRoot.appendingPathComponent(safe).standardizedFileURL
+        // Build the relative path one validated component at a time.
+        let result = safe.split(separator: "/").reduce(canonicalRoot) { partial, component in
+            partial.appendingPathComponent(String(component), isDirectory: false)
+        }.standardizedFileURL
         let rootComponents = canonicalRoot.pathComponents
         let resultComponents = result.pathComponents
 
@@ -262,6 +265,10 @@ enum ProstoIPAPatcher {
                 try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 _ = try archive.extract(entry, to: target)
             }
+        }
+        let extractedItems = try fm.contentsOfDirectory(atPath: destination.path)
+        guard !extractedItems.isEmpty else {
+            throw ProstoPatchError.invalidArchive("архив распакован без файлов верхнего уровня")
         }
     }
 
