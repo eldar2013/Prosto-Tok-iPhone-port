@@ -243,8 +243,14 @@ private struct InstallerHomeView: View {
         isPatching = true
         patchedIPA = nil
         downloadMessage = "Проверка TikTok и встроенного модуля…"
-        let output = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ProstoTok-\(UUID().uuidString)-unsigned.ipa")
+        let output: URL
+        do {
+            output = try persistentDirectory("Builds").appendingPathComponent("ProstoTok-unsigned.ipa")
+        } catch {
+            isPatching = false
+            downloadMessage = "Не удалось подготовить папку для готовой сборки: \\(error.localizedDescription)"
+            return
+        }
         Task {
             do {
                 let report = try await Task.detached(priority: .userInitiated) {
@@ -263,8 +269,14 @@ private struct InstallerHomeView: View {
 private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     var onProgress: ((Double) -> Void)?
     var onCompletion: ((Result<URL, Error>) -> Void)?
+    private let destinationURL: URL
     private var session: URLSession?
     private var didFinish = false
+
+    init(destinationURL: URL) {
+        self.destinationURL = destinationURL
+        super.init()
+    }
 
     func start(url: URL) {
         let configuration = URLSessionConfiguration.default
@@ -291,9 +303,9 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
             onCompletion?(.failure(DownloadError.badHTTPResponse))
             return
         }
-        let name = "TikTok-\(UUID().uuidString).ipa"
-        let destination = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let destination = destinationURL
         do {
+            try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: location, to: destination)
             didFinish = true
             onCompletion?(.success(destination))
