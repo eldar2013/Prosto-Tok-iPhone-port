@@ -231,16 +231,17 @@ enum ProstoIPAPatcher {
 
     private static func safeURL(root: URL, relativePath: String) throws -> URL {
         let safe = try safeRelativePath(relativePath)
-        // Resolve both URLs through the same filesystem view. On iOS, temporary
-        // directories can be reached through symlinked paths (for example /var
-        // and /private/var); comparing their raw standardized strings can reject
-        // an ordinary child such as mod.json even though it stays inside root.
+
+        // Canonicalize only the existing extraction root. Resolving symlinks on
+        // a not-yet-created destination file is unreliable on iOS and can make
+        // a harmless entry such as "mod.json" appear to escape the root.
         let canonicalRoot = root.standardizedFileURL.resolvingSymlinksInPath()
-        let result = root.appendingPathComponent(safe).standardizedFileURL.resolvingSymlinksInPath()
+        let result = canonicalRoot.appendingPathComponent(safe).standardizedFileURL
         let rootComponents = canonicalRoot.pathComponents
         let resultComponents = result.pathComponents
+
         guard resultComponents.count > rootComponents.count,
-              resultComponents.starts(with: rootComponents) else {
+              Array(resultComponents.prefix(rootComponents.count)) == rootComponents else {
             throw ProstoPatchError.unsafeArchivePath(relativePath)
         }
         return result
