@@ -110,6 +110,9 @@ jobs:
             build
           APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/Prosto Installer.app"
           test -d "$APP_PATH"
+          MODULE_PATH="$(find "$APP_PATH" -type f -name 'ProstoTok-mod-bootstrap.zip' -print -quit)"
+          test -n "$MODULE_PATH" || { echo "Bootstrap module ZIP missing from installer app bundle"; exit 1; }
+          unzip -t "$MODULE_PATH"
           mkdir -p build/installer-ipa/Payload
           cp -R "$APP_PATH" build/installer-ipa/Payload/
           (cd build/installer-ipa && /usr/bin/zip -qry ../ProstoInstaller-unsigned.ipa Payload)
