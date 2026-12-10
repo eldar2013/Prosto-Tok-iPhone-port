@@ -103,6 +103,7 @@ jobs:
             -project ProstoTok.xcodeproj \
             -scheme ProstoInstaller \
             -sdk iphoneos \
+            -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
