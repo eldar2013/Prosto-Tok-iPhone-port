@@ -27,7 +27,7 @@ private struct InstallerHomeView: View {
 
     private var validDownloadURL: URL? {
         guard let url = URL(string: downloadURLString.trimmingCharacters(in: .whitespacesAndNewlines)),
-              ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+              url.scheme?.lowercased() == "https",
               url.host != nil else { return nil }
         return url
     }
