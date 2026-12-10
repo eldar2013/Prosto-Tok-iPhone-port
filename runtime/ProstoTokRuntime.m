@@ -98,10 +98,10 @@ static NSString * const PTDefaultsSuite = @"com.prostotok.runtime";
     UISwitch *toggle = [[UISwitch alloc] init];
     toggle.onTintColor = self.accent;
     toggle.transform = CGAffineTransformMakeScale(0.82, 0.82);
-    toggle.on = [[self settings] boolForKey:key];
-    toggle.accessibilityLabel = title;
+    toggle.on = NO;
+    toggle.enabled = NO;
+    toggle.accessibilityLabel = [title stringByAppendingString:@", функция пока не подключена"];
     toggle.accessibilityIdentifier = key;
-    [toggle addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
     [row addArrangedSubview:toggle];
     [stack addArrangedSubview:row];
 }
@@ -168,7 +168,7 @@ static NSString * const PTDefaultsSuite = @"com.prostotok.runtime";
     [self addAction:@"Фильтр по возрасту публикации" detail:@"6–168 часов: будет добавлен" stack:stack action:@selector(showUnavailableFeature)];
 
     [self addSection:@"РЕГИОН" toStack:stack];
-    [self addAction:@"Выбор региона" detail:@"Системную SIM/операторскую идентичность iOS модуль не подменяет" stack:stack action:@selector(showRegionNotice)];
+    [self addAction:@"Регион TikTok" detail:[NSString stringWithFormat:@"Выбрано: %@ · нажми для выбора", [[self settings] stringForKey:@"region.name"] ?: @"Авто"] stack:stack action:@selector(showRegionPicker)];
 
     [self addSection:@"ПРОФИЛЬ И ОФОРМЛЕНИЕ" toStack:stack];
     [self addAction:@"Форма аватара" detail:@"Круг, квадрат, клевер, солнце, печенье" stack:stack action:@selector(showUnavailableFeature)];
@@ -217,12 +217,44 @@ static NSString * const PTDefaultsSuite = @"com.prostotok.runtime";
 }
 
 - (void)toggleChanged:(UISwitch *)sender {
-    [[self settings] setBool:sender.isOn forKey:sender.accessibilityIdentifier];
-    [[self settings] synchronize];
-    [self showToast:@"Настройка сохранена. Функция TikTok ещё не подключена"];
+    [sender setOn:NO animated:YES];
+    [self showToast:@"Эта настройка пока отключена"];
 }
 - (void)showUnavailableFeature { [self showToast:@"Эта функция пока не подключена"]; }
-- (void)showRegionNotice { [self showToast:@"Подмена системного региона iOS недоступна через публичные API"]; }
+- (void)showRegionPicker {
+    NSArray<NSDictionary *> *regions = @[
+        @{@"name": @"Авто", @"iso": @"", @"mcc": @"", @"mnc": @""},
+        @{@"name": @"США", @"iso": @"us", @"mcc": @"310", @"mnc": @"260"},
+        @{@"name": @"Великобритания", @"iso": @"gb", @"mcc": @"234", @"mnc": @"15"},
+        @{@"name": @"Германия", @"iso": @"de", @"mcc": @"262", @"mnc": @"01"},
+        @{@"name": @"Франция", @"iso": @"fr", @"mcc": @"208", @"mnc": @"01"},
+        @{@"name": @"Нидерланды", @"iso": @"nl", @"mcc": @"204", @"mnc": @"04"},
+        @{@"name": @"Япония", @"iso": @"jp", @"mcc": @"440", @"mnc": @"10"},
+        @{@"name": @"Южная Корея", @"iso": @"kr", @"mcc": @"450", @"mnc": @"05"},
+        @{@"name": @"Канада", @"iso": @"ca", @"mcc": @"302", @"mnc": @"720"},
+        @{@"name": @"Австралия", @"iso": @"au", @"mcc": @"505", @"mnc": @"01"},
+        @{@"name": @"Сингапур", @"iso": @"sg", @"mcc": @"525", @"mnc": @"01"}
+    ];
+    UIAlertController *picker = [UIAlertController alertControllerWithTitle:@"Регион TikTok"
+        message:@"Профиль сохранится локально. Применение к запросам TikTok будет подключено после проверки точек перехвата."
+        preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSDictionary *region in regions) {
+        [picker addAction:[UIAlertAction actionWithTitle:region[@"name"] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            NSUserDefaults *defaults = [self settings];
+            [defaults setObject:region[@"name"] forKey:@"region.name"];
+            [defaults setObject:region[@"iso"] forKey:@"region.iso"];
+            [defaults setObject:region[@"mcc"] forKey:@"region.mcc"];
+            [defaults setObject:region[@"mnc"] forKey:@"region.mnc"];
+            [defaults synchronize];
+            [self showToast:[NSString stringWithFormat:@"Профиль %@ сохранён, но ещё не применяется", region[@"name"]]];
+        }]];
+    }
+    [picker addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+    UIPopoverPresentationController *popover = picker.popoverPresentationController;
+    popover.sourceView = self.panel;
+    popover.sourceRect = CGRectMake(CGRectGetMidX(self.panel.bounds), CGRectGetMidY(self.panel.bounds), 1, 1);
+    [self presentViewController:picker animated:YES completion:nil];
+}
 
 - (void)togglePanel {
     self.panelVisible = !self.panelVisible;
