@@ -7,9 +7,6 @@ let package = Package(
         .iOS(.v17),
         .macOS(.v14)
     ],
-    dependencies: [
-        .package(url: "https://github.com/weichsel/ZIPFoundation.git", from: "0.9.21")
-    ],
     products: [
         .library(name: "ProstoTokPatcher", targets: ["ProstoTokPatcher"]),
         .library(name: "ProstoTokCore", targets: ["ProstoTokCore"]),
@@ -19,6 +16,9 @@ let package = Package(
         .library(name: "ProstoTokProfile", targets: ["ProstoTokProfile"]),
         .library(name: "ProstoTokSettings", targets: ["ProstoTokSettings"]),
         .library(name: "ProstoTokBackend", targets: ["ProstoTokBackend"])
+    ],
+    dependencies: [
+        .package(url: "https://github.com/weichsel/ZIPFoundation.git", from: "0.9.21")
     ],
     targets: [
         .target(name: "ProstoTokPatcher", dependencies: ["ZIPFoundation"], path: "Sources/ProstoTokPatcher"),
