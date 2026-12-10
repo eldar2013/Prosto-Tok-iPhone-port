@@ -19,6 +19,7 @@ private struct InstallerHomeView: View {
     @State private var notice: String?
     @State private var isPatching = false
     @State private var patchedIPAURL: URL?
+    @State private var showSettings = false
 
     private var canPrepare: Bool {
         tiktokIPA != nil && modArchive != nil
@@ -29,6 +30,14 @@ private struct InstallerHomeView: View {
             ScrollView {
                 VStack(spacing: 22) {
                     header
+                    HStack {
+                        Spacer()
+                        Button { showSettings = true } label: {
+                            Label("Настройки и авторство", systemImage: "gearshape")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(ProstoPalette.yellow)
+                        }
+                    }
                     VStack(spacing: 12) {
                         FileSelectionCard(
                             number: "01",
@@ -110,6 +119,7 @@ private struct InstallerHomeView: View {
             }
             .background(ProstoPalette.background.ignoresSafeArea())
             .navigationBarHidden(true)
+            .sheet(isPresented: $showSettings) { InstallerCreditsView() }
             .fileImporter(
                 isPresented: $selectingTikTok,
                 allowedContentTypes: [.data],
@@ -273,4 +283,49 @@ private enum ProstoPalette {
     static let background = Color(red: 0.035, green: 0.035, blue: 0.035)
     static let panel = Color(red: 0.105, green: 0.105, blue: 0.105)
     static let yellow = Color(red: 1.0, green: 0.84, blue: 0.0)
+}
+
+
+private struct InstallerCreditsView: View {
+    @Environment(\\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("О проекте")
+                        .font(.title2.bold())
+                        .foregroundStyle(.white)
+                    Text("Prosto Installer — самостоятельный установщик и патчер для iOS.")
+                        .foregroundStyle(.secondary)
+                    Divider().overlay(.white.opacity(0.12))
+                    Text("Функциональный ориентир")
+                        .font(.headline)
+                        .foregroundStyle(ProstoPalette.yellow)
+                    Text("SkyTok — © @nebeesny (небесный).")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Text("Проект SkyTok изучался как функциональный ориентир. Исходный код SkyTok в Prosto Installer и модуль Prosto Tok не включён; реализация патчера самостоятельная.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("Prosto Tok не является официальной сборкой SkyTok и не создан автором SkyTok. Название и товарные знаки SkyTok принадлежат их владельцам.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text("TikTok является продуктом ByteDance. Prosto Tok не связан с ByteDance и не одобрен компанией.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(22)
+            }
+            .background(ProstoPalette.background.ignoresSafeArea())
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Готово") { dismiss() }
+                        .tint(ProstoPalette.yellow)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
 }
