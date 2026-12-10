@@ -301,7 +301,7 @@ private struct InstallerHomeView: View {
             output = try persistentDirectory("Builds").appendingPathComponent("ProstoTok-unsigned.ipa")
         } catch {
             isPatching = false
-            downloadMessage = "Не удалось подготовить папку для готовой сборки: \\(error.localizedDescription)"
+            downloadMessage = "Не удалось подготовить папку для готовой сборки: \(error.localizedDescription)"
             return
         }
         Task {
