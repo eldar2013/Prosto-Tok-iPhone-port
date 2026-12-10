@@ -12,7 +12,7 @@ struct ProstoInstallerApp: App {
 }
 
 private struct InstallerHomeView: View {
-    @AppStorage("prostotok.tiktokDownloadURL") private var downloadURLString = ""
+    @AppStorage("prostotok.tiktokDownloadURL") private var downloadURLString = "https://www.dropbox.com/scl/fi/xzu3sqw8p1mzvgwep4wtu/TikTok.ipa?rlkey=6ccd382vt7ohxu2t9gp6r54lu&dl=1"
     @State private var downloadedIPA: URL?
     @State private var isDownloading = false
     @State private var downloadProgress = 0.0
@@ -47,10 +47,10 @@ private struct InstallerHomeView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
-                        Label("ШАГ 1 · ЗАГРУЗКА TIKTOK", systemImage: "arrow.down.circle.fill")
+                        Label("ШАГ 1 · ЗАГРУЗКА TIKTOK ИЗ DROPBOX", systemImage: "arrow.down.circle.fill")
                             .font(.headline)
                             .foregroundStyle(ProstoPalette.yellow)
-                        TextField("Вставь прямую HTTPS-ссылку на IPA", text: $downloadURLString, axis: .vertical)
+                        TextField("Ссылка на TikTok IPA (Dropbox)", text: $downloadURLString, axis: .vertical)
                             .font(.footnote.monospaced())
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
