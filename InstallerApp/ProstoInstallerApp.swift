@@ -260,7 +260,7 @@ private struct InstallerHomeView: View {
     }
 }
 
-private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate {
+private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     var onProgress: ((Double) -> Void)?
     var onCompletion: ((Result<URL, Error>) -> Void)?
     private var session: URLSession?
