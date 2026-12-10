@@ -255,9 +255,15 @@ enum ProstoIPAPatcher {
             throw ProstoPatchError.invalidArchive("\(archiveURL.lastPathComponent): не удалось открыть ZIP")
         }
 
-        // Preflight every entry before extraction. ZIP directory entries normally
-        // end with "/", so validate their path without that final delimiter.
+        let fm = FileManager.default
+        try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+
         var entryCount = 0
+        var fileCount = 0
+
+        // Extract entries individually so the patcher controls every destination
+        // path. Directory ZIP entries conventionally end in "/", so remove only
+        // that final delimiter before validating the relative path.
         for entry in archive {
             entryCount += 1
             let rawPath = entry.path
@@ -265,28 +271,32 @@ enum ProstoIPAPatcher {
                 ? String(rawPath.dropLast())
                 : rawPath
             let safePath = try safeRelativePath(normalizedPath)
+
             guard entry.type != .symlink else {
                 throw ProstoPatchError.symbolicLink(safePath)
             }
-        }
-        guard entryCount > 0 else {
-            throw ProstoPatchError.invalidArchive("\(archiveURL.lastPathComponent): ZIP не содержит записей")
+
+            let target = try safeURL(root: destination, relativePath: safePath)
+            if entry.type == .directory {
+                try fm.createDirectory(at: target, withIntermediateDirectories: true)
+            } else {
+                try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                _ = try archive.extract(entry, to: target)
+                fileCount += 1
+            }
         }
 
-        // Use ZIPFoundation's own guarded unzip implementation. It validates
-        // resolved destination paths, creates parent directories and verifies
-        // CRC32; manually extracting individual entries duplicated this logic
-        // and was the source of the empty extraction directory on iOS.
-        try FileManager.default.unzipItem(
-            at: archiveURL,
-            to: destination,
-            skipCRC32: false,
-            symlinksValidWithin: destination
-        )
+        guard entryCount > 0, fileCount > 0 else {
+            throw ProstoPatchError.invalidArchive(
+                "\(archiveURL.lastPathComponent): записей ZIP: \(entryCount), извлечённых файлов: \(fileCount)"
+            )
+        }
 
-        let extractedItems = try FileManager.default.contentsOfDirectory(atPath: destination.path)
+        let extractedItems = try fm.contentsOfDirectory(atPath: destination.path)
         guard !extractedItems.isEmpty else {
-            throw ProstoPatchError.invalidArchive("\(archiveURL.lastPathComponent): ZIP содержит \(entryCount) записей, но после распаковки папка пуста")
+            throw ProstoPatchError.invalidArchive(
+                "\(archiveURL.lastPathComponent): после извлечения папка пуста (файлов: \(fileCount))"
+            )
         }
     }
 
