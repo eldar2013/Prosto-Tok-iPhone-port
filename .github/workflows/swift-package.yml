@@ -52,6 +52,11 @@ jobs:
           JSON
           (cd build/mod && /usr/bin/zip -qr ../ProstoTok-mod-bootstrap.zip .)
 
+      - name: Stage bootstrap module for Xcode resources
+        run: |
+          mkdir -p InstallerResources
+          cp build/ProstoTok-mod-bootstrap.zip InstallerResources/ProstoTok-mod-bootstrap.zip
+
       - name: Upload bootstrap module ZIP
         uses: actions/upload-artifact@v4
         with:
