@@ -94,8 +94,8 @@ final class ProstoTokPatcherTests: XCTestCase {
         for case let fileURL as URL in enumerator {
             let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey])
             guard values.isRegularFile == true else { continue }
-            try archive.addEntry(with: String(fileURL.path.dropFirst(folder.path.count + 1)),
-                                 relativeTo: folder, compressionMethod: .deflate)
+            let relativePath = String(fileURL.path.dropFirst(folder.path.count + 1))
+            try archive.addEntry(with: relativePath, fileURL: fileURL, compressionMethod: .deflate)
         }
     }
 
