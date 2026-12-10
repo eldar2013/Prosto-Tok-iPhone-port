@@ -14,6 +14,8 @@ struct ProstoInstallerApp: App {
 private struct InstallerHomeView: View {
     @AppStorage("prostotok.tiktokDownloadURL") private var downloadURLString = "https://www.dropbox.com/scl/fi/xzu3sqw8p1mzvgwep4wtu/TikTok.ipa?rlkey=6ccd382vt7ohxu2t9gp6r54lu&dl=1"
     @State private var downloadedIPA: URL?
+    @AppStorage("prostotok.downloadedIPAPath") private var downloadedIPAPath = ""
+    @AppStorage("prostotok.patchedIPAPath") private var patchedIPAPath = ""
     @State private var isDownloading = false
     @State private var downloadProgress = 0.0
     @State private var downloadMessage: String?
@@ -171,6 +173,7 @@ private struct InstallerHomeView: View {
             }
             .background(ProstoPalette.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
+            .onAppear(perform: restoreSavedFiles)
             .sheet(isPresented: $showSettings) { InstallerCreditsView() }
             .fileExporter(
                 isPresented: $showExporter,
@@ -206,15 +209,64 @@ private struct InstallerHomeView: View {
         .padding(.top, 24)
     }
 
+    private func restoreSavedFiles() {
+        let fm = FileManager.default
+        if !downloadedIPAPath.isEmpty, fm.fileExists(atPath: downloadedIPAPath) {
+            downloadedIPA = URL(fileURLWithPath: downloadedIPAPath)
+            downloadProgress = 1
+        } else {
+            downloadedIPA = nil
+            downloadedIPAPath = ""
+        }
+        if !patchedIPAPath.isEmpty, fm.fileExists(atPath: patchedIPAPath) {
+            patchedIPA = URL(fileURLWithPath: patchedIPAPath)
+        } else {
+            patchedIPA = nil
+            patchedIPAPath = ""
+        }
+        if downloadedIPA != nil && patchedIPA != nil {
+            downloadMessage = "TikTok загружен, Prosto Tok собран. Можно сохранить готовый IPA."
+        } else if downloadedIPA != nil {
+            downloadMessage = "Ранее загруженный TikTok найден. Повторная загрузка не требуется."
+        }
+    }
+
+    private func persistentDirectory(_ name: String) throws -> URL {
+        let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let directory = base.appendingPathComponent("ProstoInstaller", isDirectory: true).appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
+    private func bundledModuleURL() -> URL? {
+        let filename = "ProstoTok-mod-bootstrap.zip"
+        if let direct = Bundle.main.url(forResource: "ProstoTok-mod-bootstrap", withExtension: "zip") { return direct }
+        guard let root = Bundle.main.resourceURL else { return nil }
+        let candidates = [root.appendingPathComponent(filename), root.appendingPathComponent("build").appendingPathComponent(filename)]
+        if let found = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) { return found }
+        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return nil }
+        for case let url as URL in enumerator where url.lastPathComponent == filename { return url }
+        return nil
+    }
+
     private func downloadTikTok() {
         guard let url = validDownloadURL, !isDownloading else { return }
-        downloadedIPA = nil
         patchedIPA = nil
+        patchedIPAPath = ""
         downloadProgress = 0
         downloadMessage = "Подключение к источнику загрузки…"
         isDownloading = true
 
-        let delegate = TikTokDownloadDelegate()
+        let destination: URL
+        do {
+            destination = try persistentDirectory("Downloads").appendingPathComponent("TikTok.ipa")
+            try? FileManager.default.removeItem(at: destination)
+        } catch {
+            isDownloading = false
+            downloadMessage = "Не удалось подготовить постоянное хранилище: \(error.localizedDescription)"
+            return
+        }
+        let delegate = TikTokDownloadDelegate(destinationURL: destination)
         downloader = delegate
         delegate.onProgress = { fraction in
             downloadProgress = fraction
@@ -224,8 +276,9 @@ private struct InstallerHomeView: View {
             switch result {
             case .success(let fileURL):
                 downloadedIPA = fileURL
+                downloadedIPAPath = fileURL.path
                 downloadProgress = 1
-                downloadMessage = "Загрузка завершена. Теперь можно собрать Prosto Tok."
+                downloadMessage = "Загрузка завершена и сохранена на устройстве. При следующем запуске повторно скачивать не придётся."
             case .failure(let error):
                 downloadMessage = "Не удалось скачать TikTok: \(error.localizedDescription)"
             }
@@ -236,7 +289,7 @@ private struct InstallerHomeView: View {
 
     private func startPatching() {
         guard let downloadedIPA, !isPatching else { return }
-        guard let moduleZIP = Bundle.main.url(forResource: "ProstoTok-mod-bootstrap", withExtension: "zip") else {
+        guard let moduleZIP = bundledModuleURL() else {
             downloadMessage = "Встроенный модуль не найден в приложении. Сборка установщика настроена неправильно."
             return
         }
@@ -257,7 +310,8 @@ private struct InstallerHomeView: View {
                     try ProstoIPAPatcher.patch(inputIPA: downloadedIPA, modZIP: moduleZIP, outputIPA: output)
                 }.value
                 patchedIPA = report.outputURL
-                downloadMessage = "Сборка завершена. TikTok \(report.tiktokVersion), файл \(String(format: "%.1f", Double(report.outputBytes) / 1_000_000)) МБ."
+                patchedIPAPath = report.outputURL.path
+                downloadMessage = "Сборка завершена и сохранена на устройстве. TikTok \(report.tiktokVersion), файл \(String(format: "%.1f", Double(report.outputBytes) / 1_000_000)) МБ."
             } catch {
                 downloadMessage = error.localizedDescription
             }
