@@ -88,13 +88,15 @@ final class ProstoTokPatcherTests: XCTestCase {
 
     private func zipFolder(_ folder: URL, to archiveURL: URL) throws {
         guard let archive = Archive(url: archiveURL, accessMode: .create),
-              let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) else {
+              let enumerator = FileManager.default.enumerator(atPath: folder.path) else {
             throw NSError(domain: "ProstoTokTests", code: 1)
         }
-        for case let fileURL as URL in enumerator {
+        // enumerator(atPath:) yields paths relative to the root, avoiding
+        // /var vs /private/var URL prefix differences on macOS runners.
+        for case let relativePath as String in enumerator {
+            let fileURL = folder.appendingPathComponent(relativePath)
             let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey])
             guard values.isRegularFile == true else { continue }
-            let relativePath = String(fileURL.path.dropFirst(folder.path.count + 1))
             try archive.addEntry(with: relativePath, fileURL: fileURL, compressionMethod: .deflate)
         }
     }
