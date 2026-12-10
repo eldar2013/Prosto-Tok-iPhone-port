@@ -97,6 +97,29 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      - name: Build Prosto Installer for physical iPhone
+        run: |
+          xcodebuild \
+            -project ProstoTok.xcodeproj \
+            -scheme ProstoInstaller \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/Prosto Installer.app"
+          test -d "$APP_PATH"
+          mkdir -p build/installer-ipa/Payload
+          cp -R "$APP_PATH" build/installer-ipa/Payload/
+          (cd build/installer-ipa && /usr/bin/zip -qry ../ProstoInstaller-unsigned.ipa Payload)
+
+      - name: Upload unsigned iPhone installer IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: prostotok-installer-unsigned-ipa
+          path: build/ProstoInstaller-unsigned.ipa
+          if-no-files-found: error
+
       - name: Build Swift package
         run: swift build
 
