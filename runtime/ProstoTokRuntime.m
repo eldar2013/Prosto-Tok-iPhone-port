@@ -49,6 +49,8 @@ static NSString * const PTDefaultsSuite = @"com.prostotok.runtime";
     self.launcher.titleLabel.font = [UIFont boldSystemFontOfSize:18];
     self.launcher.accessibilityLabel = @"Открыть меню Prosto Tok";
     [self.launcher addTarget:self action:@selector(togglePanel) forControlEvents:UIControlEventTouchUpInside];
+    UIPanGestureRecognizer *drag = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(dragLauncher:)];
+    [self.launcher addGestureRecognizer:drag];
     [self.view addSubview:self.launcher];
     [self buildPanel];
 }
@@ -57,8 +59,15 @@ static NSString * const PTDefaultsSuite = @"com.prostotok.runtime";
     [super viewDidLayoutSubviews];
     CGFloat right = self.view.safeAreaInsets.right;
     CGFloat bottom = self.view.safeAreaInsets.bottom;
-    self.launcher.frame = CGRectMake(CGRectGetWidth(self.view.bounds) - 74 - right,
-                                     CGRectGetHeight(self.view.bounds) - 84 - bottom, 58, 58);
+    NSUserDefaults *defaults = [self settings];
+    BOOL hasSavedPosition = [defaults objectForKey:@"launcher.centerX"] != nil && [defaults objectForKey:@"launcher.centerY"] != nil;
+    CGFloat defaultX = CGRectGetWidth(self.view.bounds) - 74 - right;
+    CGFloat defaultY = CGRectGetHeight(self.view.bounds) - 84 - bottom;
+    CGFloat x = hasSavedPosition ? [defaults doubleForKey:@"launcher.centerX"] - 29 : defaultX;
+    CGFloat y = hasSavedPosition ? [defaults doubleForKey:@"launcher.centerY"] - 29 : defaultY;
+    x = MIN(MAX(8, x), MAX(8, CGRectGetWidth(self.view.bounds) - 66));
+    y = MIN(MAX(self.view.safeAreaInsets.top + 8, y), MAX(self.view.safeAreaInsets.top + 8, CGRectGetHeight(self.view.bounds) - self.view.safeAreaInsets.bottom - 66));
+    self.launcher.frame = CGRectMake(x, y, 58, 58);
     self.panel.center = CGPointMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds));
     self.panel.frame = CGRectMake(self.panel.frame.origin.x, self.panel.frame.origin.y,
                                   MIN(350, CGRectGetWidth(self.view.bounds) - 28),
@@ -172,7 +181,7 @@ static NSString * const PTDefaultsSuite = @"com.prostotok.runtime";
     [self addAction:@"Резервная копия настроек" detail:@"Экспорт и импорт: будет добавлен" stack:stack action:@selector(showUnavailableFeature)];
     [self addAction:@"Диагностика и журнал" detail:@"Локальная диагностика: будет добавлена" stack:stack action:@selector(showUnavailableFeature)];
 
-    UILabel *statusFooter = [self makeLabel:@"Настройки переключателей сохраняются на устройстве. Интеграция с внутренними экранами TikTok ещё не подключена." size:11 weight:UIFontWeightRegular color:[UIColor colorWithWhite:0.62 alpha:1]];
+    UILabel *statusFooter = [self makeLabel:@"Положение кнопки и переключатели сохраняются на устройстве. Переключатели функций TikTok пока не подключены к ленте." size:11 weight:UIFontWeightRegular color:[UIColor colorWithWhite:0.62 alpha:1]];
     [stack addArrangedSubview:statusFooter];
 
     [self addSection:@"АВТОРСТВО И ИСТОЧНИКИ" toStack:stack];
@@ -188,10 +197,29 @@ static NSString * const PTDefaultsSuite = @"com.prostotok.runtime";
     [self.view addSubview:self.toastLabel];
 }
 
+- (void)dragLauncher:(UIPanGestureRecognizer *)gesture {
+    CGPoint translation = [gesture translationInView:self.view];
+    CGPoint center = self.launcher.center;
+    center.x += translation.x;
+    center.y += translation.y;
+    CGFloat half = 29;
+    center.x = MIN(MAX(half + 8, center.x), CGRectGetWidth(self.view.bounds) - half - 8);
+    center.y = MIN(MAX(self.view.safeAreaInsets.top + half + 8, center.y), CGRectGetHeight(self.view.bounds) - self.view.safeAreaInsets.bottom - half - 8);
+    self.launcher.center = center;
+    [gesture setTranslation:CGPointZero inView:self.view];
+    if (gesture.state == UIGestureRecognizerStateEnded || gesture.state == UIGestureRecognizerStateCancelled) {
+        NSUserDefaults *defaults = [self settings];
+        [defaults setDouble:center.x forKey:@"launcher.centerX"];
+        [defaults setDouble:center.y forKey:@"launcher.centerY"];
+        [defaults synchronize];
+        [self showToast:@"Положение кнопки сохранено"];
+    }
+}
+
 - (void)toggleChanged:(UISwitch *)sender {
     [[self settings] setBool:sender.isOn forKey:sender.accessibilityIdentifier];
     [[self settings] synchronize];
-    [self showToast:@"Настройка сохранена"];
+    [self showToast:@"Настройка сохранена. Функция TikTok ещё не подключена"];
 }
 - (void)showUnavailableFeature { [self showToast:@"Эта функция пока не подключена"]; }
 - (void)showRegionNotice { [self showToast:@"Подмена системного региона iOS недоступна через публичные API"]; }
