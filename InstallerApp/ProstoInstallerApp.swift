@@ -287,7 +287,7 @@ private enum ProstoPalette {
 
 
 private struct InstallerCreditsView: View {
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
