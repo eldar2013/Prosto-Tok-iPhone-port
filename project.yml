@@ -43,8 +43,8 @@ targets:
       - path: InstallerResources/ProstoTok-mod-bootstrap.zip
         buildPhase: resources
     dependencies:
-      - package: ZIPFoundation
-        product: ZIPFoundation
+      - package: ProstoTokModules
+        product: ProstoTokPatcher
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.prostotok.installer
