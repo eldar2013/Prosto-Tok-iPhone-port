@@ -87,16 +87,28 @@ final class ProstoTokPatcherTests: XCTestCase {
     }
 
     private func zipFolder(_ folder: URL, to archiveURL: URL) throws {
+        let fileManager = FileManager.default
+        let canonicalRoot = folder.resolvingSymlinksInPath().standardizedFileURL
         guard let archive = Archive(url: archiveURL, accessMode: .create),
-              let enumerator = FileManager.default.enumerator(atPath: folder.path) else {
+              let enumerator = fileManager.enumerator(
+                at: canonicalRoot,
+                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
+                options: [.skipsHiddenFiles]
+              ) else {
             throw NSError(domain: "ProstoTokTests", code: 1)
         }
-        // enumerator(atPath:) yields paths relative to the root, avoiding
-        // /var vs /private/var URL prefix differences on macOS runners.
-        for case let relativePath as String in enumerator {
-            let fileURL = folder.appendingPathComponent(relativePath)
-            let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey])
+
+        for case let enumeratedURL as URL in enumerator {
+            let fileURL = enumeratedURL.resolvingSymlinksInPath().standardizedFileURL
+            let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey])
             guard values.isRegularFile == true else { continue }
+
+            let rootPrefix = canonicalRoot.path.hasSuffix("/") ? canonicalRoot.path : canonicalRoot.path + "/"
+            guard fileURL.path.hasPrefix(rootPrefix) else {
+                throw NSError(domain: "ProstoTokTests", code: 2,
+                              userInfo: [NSFilePathErrorKey: fileURL.path])
+            }
+            let relativePath = String(fileURL.path.dropFirst(rootPrefix.count))
             try archive.addEntry(with: relativePath, fileURL: fileURL, compressionMethod: .deflate)
         }
     }
