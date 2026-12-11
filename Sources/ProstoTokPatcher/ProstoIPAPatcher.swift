@@ -281,7 +281,7 @@ public enum ProstoIPAPatcher {
                 try fm.createDirectory(at: target, withIntermediateDirectories: true)
             } else {
                 try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                _ = try archive.extract(entry, to: target)
+                _ = try archive.extract(entry, to: destination)
                 fileCount += 1
             }
         }
