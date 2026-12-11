@@ -88,28 +88,42 @@ final class ProstoTokPatcherTests: XCTestCase {
 
     private func zipFolder(_ folder: URL, to archiveURL: URL) throws {
         let fileManager = FileManager.default
-        let canonicalRoot = folder.resolvingSymlinksInPath().standardizedFileURL
+        let rootPath = folder.standardizedFileURL.path
         guard let archive = Archive(url: archiveURL, accessMode: .create),
               let enumerator = fileManager.enumerator(
-                at: canonicalRoot,
-                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
+                at: folder,
+                includingPropertiesForKeys: [.isRegularFileKey],
                 options: [.skipsHiddenFiles]
               ) else {
             throw NSError(domain: "ProstoTokTests", code: 1)
         }
 
-        for case let enumeratedURL as URL in enumerator {
-            let fileURL = enumeratedURL.resolvingSymlinksInPath().standardizedFileURL
-            let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey])
+        for case let fileURL as URL in enumerator {
+            let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey])
             guard values.isRegularFile == true else { continue }
 
-            let rootPrefix = canonicalRoot.path.hasSuffix("/") ? canonicalRoot.path : canonicalRoot.path + "/"
-            guard fileURL.path.hasPrefix(rootPrefix) else {
+            let standardizedPath = fileURL.standardizedFileURL.path
+            let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+            guard standardizedPath.hasPrefix(prefix) else {
                 throw NSError(domain: "ProstoTokTests", code: 2,
-                              userInfo: [NSFilePathErrorKey: fileURL.path])
+                              userInfo: [NSFilePathErrorKey: standardizedPath])
             }
-            let relativePath = String(fileURL.path.dropFirst(rootPrefix.count))
-            try archive.addEntry(with: relativePath, fileURL: fileURL, compressionMethod: .deflate)
+            let relativePath = String(standardizedPath.dropFirst(prefix.count))
+            let data = try Data(contentsOf: fileURL)
+
+            // Supply bytes directly. ZIPFoundation's fileURL overload can
+            // resolve a different /var vs /private/var prefix on macOS runners.
+            try archive.addEntry(
+                with: relativePath,
+                type: .file,
+                uncompressedSize: Int64(data.count),
+                compressionMethod: .deflate
+            ) { position, size in
+                let offset = Int(position)
+                guard offset < data.count else { return Data() }
+                let end = min(offset + size, data.count)
+                return data.subdata(in: offset..<end)
+            }
         }
     }
 
