@@ -1,11 +1,11 @@
 import Foundation
 import ZIPFoundation
 
-struct ProstoPatchReport: Sendable {
-    let bundleIdentifier: String
-    let tiktokVersion: String
-    let outputURL: URL
-    let outputBytes: Int64
+public struct ProstoPatchReport: Sendable {
+    public let bundleIdentifier: String
+    public let tiktokVersion: String
+    public let outputURL: URL
+    public let outputBytes: Int64
 }
 
 enum ProstoPatchError: LocalizedError {
@@ -43,7 +43,7 @@ enum ProstoPatchError: LocalizedError {
     }
 }
 
-enum ProstoIPAPatcher {
+public enum ProstoIPAPatcher {
     private static let bundleID = "com.zhiliaoapp.musically"
     private static let machoMagic: UInt32 = 0xFEEDFACF
     private static let arm64CPU: UInt32 = 0x0100000C
@@ -53,7 +53,7 @@ enum ProstoIPAPatcher {
     private static let headerSize = 32
     private static let dylibCommandSize = 24
 
-    static func patch(inputIPA: URL, modZIP: URL, outputIPA: URL) throws -> ProstoPatchReport {
+    public static func patch(inputIPA: URL, modZIP: URL, outputIPA: URL) throws -> ProstoPatchReport {
         let fm = FileManager.default
         guard inputIPA.standardizedFileURL != outputIPA.standardizedFileURL,
               modZIP.standardizedFileURL != outputIPA.standardizedFileURL else {
@@ -281,7 +281,7 @@ enum ProstoIPAPatcher {
                 try fm.createDirectory(at: target, withIntermediateDirectories: true)
             } else {
                 try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                _ = try archive.extract(entry, to: target)
+                _ = try archive.extract(entry, to: destination)
                 fileCount += 1
             }
         }

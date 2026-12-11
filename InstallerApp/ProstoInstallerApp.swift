@@ -1,6 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
-import ZIPFoundation
+import ProstoTokPatcher
 
 @main
 struct ProstoInstallerApp: App {
@@ -259,8 +259,7 @@ private struct InstallerHomeView: View {
 
         let destination: URL
         do {
-            destination = try persistentDirectory("Downloads").appendingPathComponent("TikTok.ipa")
-            try? FileManager.default.removeItem(at: destination)
+            destination = try persistentDirectory("Downloads").appendingPathComponent("TikTok.pending.ipa")
         } catch {
             isDownloading = false
             downloadMessage = "Не удалось подготовить постоянное хранилище: \(error.localizedDescription)"
@@ -275,10 +274,30 @@ private struct InstallerHomeView: View {
             isDownloading = false
             switch result {
             case .success(let fileURL):
-                downloadedIPA = fileURL
-                downloadedIPAPath = fileURL.path
-                downloadProgress = 1
-                downloadMessage = "Загрузка завершена и сохранена на устройстве. При следующем запуске повторно скачивать не придётся."
+                do {
+                    let finalURL = try persistentDirectory("Downloads").appendingPathComponent("TikTok.ipa")
+                    let backupURL = finalURL.deletingLastPathComponent().appendingPathComponent("TikTok.previous.ipa")
+                    let fm = FileManager.default
+                    try? fm.removeItem(at: backupURL)
+                    if fm.fileExists(atPath: finalURL.path) {
+                        try fm.moveItem(at: finalURL, to: backupURL)
+                    }
+                    do {
+                        try fm.moveItem(at: fileURL, to: finalURL)
+                        try? fm.removeItem(at: backupURL)
+                    } catch {
+                        if fm.fileExists(atPath: backupURL.path) {
+                            try? fm.moveItem(at: backupURL, to: finalURL)
+                        }
+                        throw error
+                    }
+                    downloadedIPA = finalURL
+                    downloadedIPAPath = finalURL.path
+                    downloadProgress = 1
+                    downloadMessage = "IPA проверен и сохранён. Предыдущая копия заменена только после успешной проверки."
+                } catch {
+                    downloadMessage = "Не удалось заменить сохранённую копию: \(error.localizedDescription)"
+                }
             case .failure(let error):
                 downloadMessage = "Не удалось скачать TikTok: \(error.localizedDescription)"
             }
@@ -359,7 +378,9 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
         }
         let destination = destinationURL
         do {
+            try DownloadedIPAValidator.validate(at: location)
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: destination)
             try FileManager.default.copyItem(at: location, to: destination)
             didFinish = true
             onCompletion?(.success(destination))
