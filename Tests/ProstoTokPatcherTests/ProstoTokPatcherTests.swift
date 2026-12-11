@@ -88,31 +88,20 @@ final class ProstoTokPatcherTests: XCTestCase {
 
     private func zipFolder(_ folder: URL, to archiveURL: URL) throws {
         let fileManager = FileManager.default
-        let rootPath = folder.standardizedFileURL.path
         guard let archive = Archive(url: archiveURL, accessMode: .create),
-              let enumerator = fileManager.enumerator(
-                at: folder,
-                includingPropertiesForKeys: [.isRegularFileKey],
-                options: [.skipsHiddenFiles]
-              ) else {
+              let enumerator = fileManager.enumerator(atPath: folder.path) else {
             throw NSError(domain: "ProstoTokTests", code: 1)
         }
 
-        for case let fileURL as URL in enumerator {
+        // enumerator(atPath:) yields paths relative to the requested root.
+        // Do not derive ZIP entry names from absolute file URLs: on macOS
+        // runners those can contain /private/var aliases and root prefixes.
+        for case let relativePath as String in enumerator {
+            let fileURL = folder.appendingPathComponent(relativePath)
             let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey])
             guard values.isRegularFile == true else { continue }
-
-            let standardizedPath = fileURL.standardizedFileURL.path
-            let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
-            guard standardizedPath.hasPrefix(prefix) else {
-                throw NSError(domain: "ProstoTokTests", code: 2,
-                              userInfo: [NSFilePathErrorKey: standardizedPath])
-            }
-            let relativePath = String(standardizedPath.dropFirst(prefix.count))
             let data = try Data(contentsOf: fileURL)
 
-            // Supply bytes directly. ZIPFoundation's fileURL overload can
-            // resolve a different /var vs /private/var prefix on macOS runners.
             try archive.addEntry(
                 with: relativePath,
                 type: .file,
