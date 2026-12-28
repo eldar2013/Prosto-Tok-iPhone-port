@@ -86,6 +86,11 @@ private struct InstallerHomeView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         }
+                        if downloader != nil {
+                            Button("Отменить загрузку", action: cancelDownload)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.red)
+                        }
                         if let releaseAssetDescription {
                             Text(releaseAssetDescription)
                                 .font(.caption)
@@ -345,6 +350,13 @@ private struct InstallerHomeView: View {
         }
     }
 
+    private func cancelDownload() {
+        downloader?.cancel()
+        downloader = nil
+        isDownloading = false
+        downloadMessage = "Загрузка отменена."
+    }
+
     private func startPatching() {
         guard let downloadedIPA, !isPatching else { return }
         guard let moduleZIP = bundledModuleURL() else {
@@ -395,6 +407,12 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
         configuration.timeoutIntervalForResource = 60 * 60
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
         session?.downloadTask(with: url).resume()
+    }
+
+    func cancel() {
+        didFinish = true
+        session?.invalidateAndCancel()
+        session = nil
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
