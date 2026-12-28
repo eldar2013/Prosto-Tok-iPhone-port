@@ -53,13 +53,20 @@ private struct InstallerHomeView: View {
                         Label("ШАГ 1 · КАТАЛОГ И ЗАГРУЗКА TIKTOK", systemImage: "arrow.down.circle.fill")
                             .font(.headline)
                             .foregroundStyle(ProstoPalette.yellow)
-                        TextField("HTTPS-ссылка на каталог релизов или прямой IPA", text: $downloadURLString, axis: .vertical)
-                            .font(.footnote.monospaced())
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.URL)
-                            .padding(12)
-                            .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+                        DisclosureGroup {
+                            TextField("HTTPS-ссылка на каталог или IPA", text: $downloadURLString, axis: .vertical)
+                                .font(.footnote.monospaced())
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .keyboardType(.URL)
+                                .padding(12)
+                                .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+                        } label: {
+                            Text("Источник TikTok · изменить")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                        }
+                        .tint(ProstoPalette.yellow)
                         Button(action: downloadTikTok) {
                             HStack {
                                 if isDownloading { ProgressView().tint(.black) }
@@ -462,18 +469,24 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
 
 private struct IPAExportDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.data] }
-    let data: Data
+    private let sourceURL: URL?
+    private let data: Data?
 
     init(url: URL) throws {
-        data = try Data(contentsOf: url, options: .mappedIfSafe)
+        sourceURL = url
+        data = nil
     }
 
     init(configuration: ReadConfiguration) throws {
+        sourceURL = nil
         data = configuration.file.regularFileContents ?? Data()
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
+        if let sourceURL {
+            return try FileWrapper(url: sourceURL, options: [])
+        }
+        return FileWrapper(regularFileWithContents: data ?? Data())
     }
 }
 
