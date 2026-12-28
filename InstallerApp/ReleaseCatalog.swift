@@ -9,6 +9,13 @@ struct TikTokReleaseAsset: Sendable {
     let fileSize: Int64?
 
     func verifySHA256(at fileURL: URL) throws {
+        if let fileSize {
+            let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+            let actualSize = (attributes[.size] as? NSNumber)?.int64Value ?? -1
+            guard actualSize == fileSize else {
+                throw ReleaseCatalogError.fileSizeMismatch(expected: fileSize, actual: actualSize)
+            }
+        }
         guard let expectedSHA256 else { return }
         let actual = try Self.sha256(of: fileURL)
         guard actual.caseInsensitiveCompare(expectedSHA256) == .orderedSame else {
@@ -35,6 +42,7 @@ enum ReleaseCatalogError: LocalizedError {
     case invalidResponse
     case noCompatibleAsset
     case missingChecksum(String)
+    case fileSizeMismatch(expected: Int64, actual: Int64)
     case checksumMismatch(expected: String, actual: String)
 
     var errorDescription: String? {
