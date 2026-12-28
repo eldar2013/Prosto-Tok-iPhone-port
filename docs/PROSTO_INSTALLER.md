@@ -1,13 +1,22 @@
 # Prosto Installer for iOS
 
-## Current state
+## Current flow
 
-The repository contains a separate SwiftUI application target named `ProstoInstaller` (`com.prostotok.installer`). It has a dark black/graphite interface with yellow accents and two file pickers:
+The repository contains a separate SwiftUI application target named `ProstoInstaller` (`com.prostotok.installer`).
 
-1. TikTok IPA (`.ipa`)
-2. Prosto Tok module archive (`.zip`)
+1. The download field accepts either a direct HTTPS `.ipa` URL or an HTTPS JSON release-feed URL.
+2. In catalog mode, `ReleaseCatalogClient` reads a GitHub Releases-compatible JSON array, ignores draft and prerelease entries, and selects the newest release containing `TikTok-<version>.ipa`.
+3. Catalog downloads require a SHA-256 digest from the asset's `digest` field or the release notes. The installer checks the downloaded size when provided and verifies SHA-256 before accepting the file.
+4. The integrated `ProstoIPAPatcher` validates the TikTok bundle ID and exact supported version, module manifest, and arm64 Mach-O; injects a dylib load command; copies the dylib/frameworks; and exports an unsigned IPA.
+5. The finished IPA is saved in the app's persistent storage and can be exported through the iOS Files picker.
 
-The integrated `ProstoIPAPatcher` performs archive extraction, TikTok bundle/version checks, module manifest validation, arm64 Mach-O validation, load-command injection, dylib/framework copying, and unsigned IPA export through the share sheet.
+The release-feed format and checksum rules are documented in [RELEASE_CATALOG.md](RELEASE_CATALOG.md).
+
+## Source configuration
+
+The existing saved default remains a direct Dropbox IPA URL for backward compatibility. A release-feed URL can be entered in the same field and is saved on the device. The repository does not yet publish its own TikTok IPA feed; catalog mode needs a Prosto-owned HTTPS endpoint with published release assets and checksums before it can become the default source.
+
+Direct URL mode remains available for private/manual sources, but does not have catalog metadata and therefore cannot perform catalog-based size or checksum verification.
 
 ## Limitations
 
@@ -16,10 +25,9 @@ The integrated `ProstoIPAPatcher` performs archive extraction, TikTok bundle/ver
 - Existing embedded mod dylibs are rejected to avoid layering multiple mod runtimes.
 - Framework dependencies and runtime compatibility require separate validation.
 - The current Prosto Tok runtime is bootstrap-only: it logs that it loaded and does not implement TikTok feature hooks.
+- The exporter currently reads the completed IPA into a file document; very large files may create memory pressure on older devices.
 - No resulting IPA has been validated on a physical iPhone. In particular, iOS 27.2.1 compatibility is not claimed.
 
 ## Maintainer release workflow
 
-Normal users should not need this installer if a release package is provided. A maintainer can build one unsigned IPA with `tools/build_unsigned_ipa.sh`; see [RELEASES.md](RELEASES.md).
-
-The app does not collect Apple ID credentials, certificates, private keys, or provisioning profiles.
+A maintainer can build one unsigned IPA with `tools/build_unsigned_ipa.sh`; see [RELEASES.md](RELEASES.md). The app does not collect Apple ID credentials, certificates, private keys, or provisioning profiles.
