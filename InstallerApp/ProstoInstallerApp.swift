@@ -270,6 +270,9 @@ private struct InstallerHomeView: View {
 
     private func downloadTikTok() {
         guard let sourceURL = validDownloadURL, !isDownloading else { return }
+        if !patchedIPAPath.isEmpty {
+            try? FileManager.default.removeItem(atPath: patchedIPAPath)
+        }
         patchedIPA = nil
         patchedIPAPath = ""
         downloadedIPA = nil
@@ -372,6 +375,7 @@ private struct InstallerHomeView: View {
         }
         isPatching = true
         patchedIPA = nil
+        patchedIPAPath = ""
         downloadMessage = "Проверка TikTok и встроенного модуля…"
         let output: URL
         do {
