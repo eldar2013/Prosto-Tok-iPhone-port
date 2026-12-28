@@ -54,7 +54,9 @@ enum ReleaseCatalogError: LocalizedError {
         case .noCompatibleAsset:
             return "В каталоге нет опубликованного TikTok IPA с именем TikTok-<версия>.ipa."
         case .missingChecksum(let name):
-            return "Для файла \\(name) в каталоге не указан SHA-256. Загрузка отменена."
+            return "Для файла \(name) в каталоге не указан SHA-256. Загрузка отменена."
+        case .fileSizeMismatch(let expected, let actual):
+            return "Размер IPA не совпадает с каталогом. Ожидалось \(expected) байт, получено \(actual)."
         case .checksumMismatch(let expected, let actual):
             return "Проверка SHA-256 не пройдена. Ожидалось \(expected), получено \(actual). Файл удалён."
         }
