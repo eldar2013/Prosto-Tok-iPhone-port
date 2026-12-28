@@ -86,6 +86,12 @@ private struct InstallerHomeView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         }
+                        if let releaseAssetDescription {
+                            Text(releaseAssetDescription)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
                         if let downloadedIPA {
                             Label("TikTok загружен: \(downloadedIPA.lastPathComponent)", systemImage: "checkmark.circle.fill")
                                 .font(.caption)
