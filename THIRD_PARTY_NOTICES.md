@@ -13,7 +13,7 @@
 
 SkyTok has been inspected as a technical reference. **No SkyTok source code, translated code, or closely reproduced implementation is included in this repository at this point.** The current Prosto Installer and patcher remain independently implemented.
 
-The upstream project also contains a separate notice directed at AI-assisted reuse. That notice has not been reviewed as part of this entry. Until the author clarifies permission for AI-assisted porting, this project will not copy, translate, or closely reproduce SkyTok source or algorithms. Acknowledging the author is not a substitute for permission or compliance with the complete upstream terms.
+The upstream README and NOTICE explicitly state that the author objects to AI-assisted reuse of SkyTok code. The separate `AI_NOTICE.md` file has not been opened, as requested by the project owner. User authorization does not replace permission from the upstream copyright holder. Therefore this repository will not copy, translate, or closely reproduce SkyTok source or algorithms unless the author clarifies that AI-assisted porting is permitted.
 
 If permission and all applicable terms are confirmed, any future derived files must:
 1. retain the original copyright and license headers;
