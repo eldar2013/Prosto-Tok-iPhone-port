@@ -26,6 +26,7 @@ private struct InstallerHomeView: View {
     @State private var exportDocument: IPAExportDocument?
     @State private var showSettings = false
     @State private var downloader: TikTokDownloadDelegate?
+    @State private var releaseAssetDescription: String?
 
     private var validDownloadURL: URL? {
         guard let url = URL(string: downloadURLString.trimmingCharacters(in: .whitespacesAndNewlines)),
@@ -49,10 +50,10 @@ private struct InstallerHomeView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
-                        Label("ШАГ 1 · ЗАГРУЗКА TIKTOK ИЗ DROPBOX", systemImage: "arrow.down.circle.fill")
+                        Label("ШАГ 1 · КАТАЛОГ И ЗАГРУЗКА TIKTOK", systemImage: "arrow.down.circle.fill")
                             .font(.headline)
                             .foregroundStyle(ProstoPalette.yellow)
-                        TextField("Ссылка на TikTok IPA (Dropbox)", text: $downloadURLString, axis: .vertical)
+                        TextField("HTTPS-ссылка на каталог релизов или прямой IPA", text: $downloadURLString, axis: .vertical)
                             .font(.footnote.monospaced())
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -250,41 +251,92 @@ private struct InstallerHomeView: View {
     }
 
     private func downloadTikTok() {
-        guard let url = validDownloadURL, !isDownloading else { return }
+        guard let sourceURL = validDownloadURL, !isDownloading else { return }
         patchedIPA = nil
         patchedIPAPath = ""
+        downloadedIPA = nil
+        downloadedIPAPath = ""
+        releaseAssetDescription = nil
         downloadProgress = 0
-        downloadMessage = "Подключение к источнику загрузки…"
+        downloadMessage = "Проверка каталога релизов…"
         isDownloading = true
 
-        let destination: URL
-        do {
-            destination = try persistentDirectory("Downloads").appendingPathComponent("TikTok.ipa")
-            try? FileManager.default.removeItem(at: destination)
-        } catch {
-            isDownloading = false
-            downloadMessage = "Не удалось подготовить постоянное хранилище: \(error.localizedDescription)"
-            return
-        }
-        let delegate = TikTokDownloadDelegate(destinationURL: destination)
-        downloader = delegate
-        delegate.onProgress = { fraction in
-            downloadProgress = fraction
-        }
-        delegate.onCompletion = { result in
-            isDownloading = false
-            switch result {
-            case .success(let fileURL):
-                downloadedIPA = fileURL
-                downloadedIPAPath = fileURL.path
-                downloadProgress = 1
-                downloadMessage = "Загрузка завершена и сохранена на устройстве. При следующем запуске повторно скачивать не придётся."
-            case .failure(let error):
-                downloadMessage = "Не удалось скачать TikTok: \(error.localizedDescription)"
+        Task { @MainActor in
+            do {
+                let asset: TikTokReleaseAsset
+                if sourceURL.pathExtension.lowercased() == "ipa" {
+                    // A direct HTTPS IPA link remains supported for private/manual sources.
+                    asset = TikTokReleaseAsset(
+                        version: "прямая ссылка",
+                        downloadURL: sourceURL,
+                        fileName: sourceURL.lastPathComponent,
+                        expectedSHA256: nil,
+                        fileSize: nil
+                    )
+                } else {
+                    asset = try await ReleaseCatalogClient.latestTikTokAsset(from: sourceURL)
+                }
+
+                let sizeText = asset.fileSize.map {
+                    String(format: "%.1f МБ", Double($0) / 1_000_000)
+                } ?? "размер уточняется"
+                releaseAssetDescription = "Найдена версия TikTok \(asset.version) · \(asset.fileName) · \(sizeText)"
+                downloadMessage = asset.expectedSHA256 == nil
+                    ? "Каталог найден. Для прямой ссылки контрольная сумма не предоставлена."
+                    : "Каталог найден. После загрузки будет проверен SHA-256."
+
+                let destination = try persistentDirectory("Downloads").appendingPathComponent("TikTok.ipa")
+                try? FileManager.default.removeItem(at: destination)
+
+                let delegate = TikTokDownloadDelegate(destinationURL: destination)
+                downloader = delegate
+                delegate.onProgress = { fraction in
+                    Task { @MainActor in self.downloadProgress = fraction }
+                }
+                delegate.onCompletion = { result in
+                    switch result {
+                    case .success(let fileURL):
+                        Task {
+                            do {
+                                try await Task.detached(priority: .utility) {
+                                    try asset.verifySHA256(at: fileURL)
+                                }.value
+                                await MainActor.run {
+                                    self.downloadedIPA = fileURL
+                                    self.downloadedIPAPath = fileURL.path
+                                    self.downloadProgress = 1
+                                    self.downloadMessage = asset.expectedSHA256 == nil
+                                        ? "Загрузка завершена. Источник не предоставил SHA-256."
+                                        : "Загрузка завершена, SHA-256 совпадает. Файл сохранён на устройстве."
+                                    self.isDownloading = false
+                                    self.downloader = nil
+                                }
+                            } catch {
+                                try? FileManager.default.removeItem(at: fileURL)
+                                await MainActor.run {
+                                    self.downloadMessage = error.localizedDescription
+                                    self.downloadedIPA = nil
+                                    self.downloadedIPAPath = ""
+                                    self.isDownloading = false
+                                    self.downloader = nil
+                                }
+                            }
+                        }
+                    case .failure(let error):
+                        Task { @MainActor in
+                            self.downloadMessage = "Не удалось скачать TikTok: \\(error.localizedDescription)"
+                            self.isDownloading = false
+                            self.downloader = nil
+                        }
+                    }
+                }
+                delegate.start(url: asset.downloadURL)
+            } catch {
+                downloadMessage = "Не удалось получить релиз: \\(error.localizedDescription)"
+                isDownloading = false
+                downloader = nil
             }
-            downloader = nil
         }
-        delegate.start(url: url)
     }
 
     private func startPatching() {
