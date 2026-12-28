@@ -34,6 +34,8 @@ See [docs/SKYTOK_BINARY_REVIEW.md](docs/SKYTOK_BINARY_REVIEW.md) for the static 
 
 See [docs/SKYSTORE_1_4_3_REVIEW.md](docs/SKYSTORE_1_4_3_REVIEW.md) for the static analysis of the supplied SkyStore 1.4.3 patcher IPA.
 
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party attribution, license status, and porting boundaries.
+
 ## Reference projects
 
 - Android project: [eldar2013/Prosto-Tok](https://github.com/eldar2013/Prosto-Tok)
