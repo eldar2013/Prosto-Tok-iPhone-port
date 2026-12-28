@@ -88,6 +88,7 @@ enum ProstoIPAPatcher {
     }
 
     static func patch(inputIPA: URL, modZIP: URL, outputIPA: URL) throws -> ProstoPatchReport {
+        try validateDownloadedIPA(at: inputIPA)
         let fm = FileManager.default
         guard inputIPA.standardizedFileURL != outputIPA.standardizedFileURL,
               modZIP.standardizedFileURL != outputIPA.standardizedFileURL else {
