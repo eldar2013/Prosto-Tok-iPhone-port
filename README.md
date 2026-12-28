@@ -22,6 +22,8 @@ See [docs/RELEASES.md](docs/RELEASES.md) for the single-maintainer build model, 
 
 See [docs/IPA_AUDIT_47_4_0.md](docs/IPA_AUDIT_47_4_0.md), [docs/IPA_PATCHER.md](docs/IPA_PATCHER.md), [docs/PROSTO_INSTALLER.md](docs/PROSTO_INSTALLER.md), and [docs/RUNTIME_BOOTSTRAP.md](docs/RUNTIME_BOOTSTRAP.md) for implementation details and limitations.
 
+See [docs/RELEASE_CATALOG.md](docs/RELEASE_CATALOG.md) for the installer release feed format, asset selection, and integrity checks.
+
 See [docs/PROSTO_TOK_MOD_DIRECTION.md](docs/PROSTO_TOK_MOD_DIRECTION.md) for the product definition and constraints.
 
 See [docs/TEST_READINESS.md](docs/TEST_READINESS.md) for verified archive facts and device-test gates.
