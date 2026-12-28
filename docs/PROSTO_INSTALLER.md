@@ -4,11 +4,11 @@
 
 The repository contains a separate SwiftUI application target named `ProstoInstaller` (`com.prostotok.installer`).
 
-1. The download field accepts either a direct HTTPS `.ipa` URL or an HTTPS JSON release-feed URL.
+1. The installer opens with a preconfigured direct HTTPS Dropbox download URL. The source field is collapsed under “Источник TikTok · изменить”; the normal flow requires no URL entry. It also accepts a release-feed URL if the user configures one.
 2. In catalog mode, `ReleaseCatalogClient` reads a GitHub Releases-compatible JSON array, ignores draft and prerelease entries, and selects the newest release containing `TikTok-<version>.ipa`.
 3. Catalog downloads require a SHA-256 digest from the asset's `digest` field or the release notes. The installer checks the downloaded size when provided and verifies SHA-256 before accepting the file.
 4. The integrated `ProstoIPAPatcher` validates the TikTok bundle ID and exact supported version, module manifest, and arm64 Mach-O; injects a dylib load command; copies the dylib/frameworks; and exports an unsigned IPA.
-5. The finished IPA is saved in the app's persistent storage and can be exported through the iOS Files picker.
+5. The finished IPA is saved in the app's persistent storage. The “Сохранить IPA в Файлы” action opens the iOS document exporter so the user can choose a folder in Files. The export document wraps the existing file URL instead of eagerly reading the entire IPA into a second in-memory Data value.
 
 The release-feed format and checksum rules are documented in [RELEASE_CATALOG.md](RELEASE_CATALOG.md).
 
