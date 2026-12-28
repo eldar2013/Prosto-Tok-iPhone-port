@@ -438,21 +438,36 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                     didFinishDownloadingTo location: URL) {
-        guard let response = downloadTask.response as? HTTPURLResponse,
-              (200..<300).contains(response.statusCode) else {
+        guard let response = downloadTask.response as? HTTPURLResponse else {
             didFinish = true
-            onCompletion?(.failure(DownloadError.badHTTPResponse))
+            onCompletion?(.failure(DownloadError.badHTTPResponse("ответ не является HTTP")))
+            return
+        }
+        let finalURL = response.url?.absoluteString ?? "неизвестен"
+        let contentType = (response.value(forHTTPHeaderField: "Content-Type") ?? "не указан").lowercased()
+        let contentLength = response.value(forHTTPHeaderField: "Content-Length") ?? "не указан"
+        guard (200..<300).contains(response.statusCode) else {
+            didFinish = true
+            onCompletion?(.failure(DownloadError.badHTTPResponse("HTTP \(response.statusCode), URL: \(finalURL)")))
+            return
+        }
+        guard !contentType.contains("text/html"), !contentType.contains("application/json") else {
+            didFinish = true
+            onCompletion?(.failure(DownloadError.badHTTPResponse("вместо IPA сервер вернул \(contentType), URL: \(finalURL)")))
             return
         }
         let destination = destinationURL
         do {
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: location, to: destination)
+            try ProstoIPAPatcher.validateDownloadedIPA(at: destination)
             didFinish = true
             onCompletion?(.success(destination))
         } catch {
+            try? FileManager.default.removeItem(at: destination)
+            let details = "Ответ: HTTP \(response.statusCode), тип: \(contentType), Content-Length: \(contentLength), URL: \(finalURL). \(error.localizedDescription)"
             didFinish = true
-            onCompletion?(.failure(error))
+            onCompletion?(.failure(DownloadError.badHTTPResponse(details)))
         }
     }
 
@@ -466,8 +481,12 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
     }
 
     enum DownloadError: LocalizedError {
-        case badHTTPResponse
-        var errorDescription: String? { "Сервер не вернул IPA (HTTP-ответ неуспешен)." }
+        case badHTTPResponse(String)
+        var errorDescription: String? {
+            switch self {
+            case .badHTTPResponse(let details): return "Загрузка не прошла проверку IPA. \(details)"
+            }
+        }
     }
 }
 
