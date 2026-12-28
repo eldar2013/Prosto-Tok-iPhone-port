@@ -34,6 +34,7 @@ enum ReleaseCatalogError: LocalizedError {
     case invalidURL
     case invalidResponse
     case noCompatibleAsset
+    case missingChecksum(String)
     case checksumMismatch(expected: String, actual: String)
 
     var errorDescription: String? {
@@ -44,6 +45,8 @@ enum ReleaseCatalogError: LocalizedError {
             return "Каталог релизов имеет неизвестный формат или сервер вернул ошибку."
         case .noCompatibleAsset:
             return "В каталоге нет опубликованного TikTok IPA с именем TikTok-<версия>.ipa."
+        case .missingChecksum(let name):
+            return "Для файла \\(name) в каталоге не указан SHA-256. Загрузка отменена."
         case .checksumMismatch(let expected, let actual):
             return "Проверка SHA-256 не пройдена. Ожидалось \(expected), получено \(actual). Файл удалён."
         }
@@ -121,8 +124,10 @@ enum ReleaseCatalogClient {
             let version = asset.name
                 .replacingOccurrences(of: "TikTok-", with: "", options: [.caseInsensitive])
                 .replacingOccurrences(of: ".ipa", with: "", options: [.caseInsensitive])
-            let digest = normalizedDigest(asset.digest)
-                ?? checksumFromNotes(release.body, fileName: asset.name)
+            guard let digest = normalizedDigest(asset.digest)
+                ?? checksumFromNotes(release.body, fileName: asset.name) else {
+                throw ReleaseCatalogError.missingChecksum(asset.name)
+            }
 
             return TikTokReleaseAsset(
                 version: version.isEmpty ? (release.tagName ?? release.name ?? "unknown") : version,
@@ -148,7 +153,7 @@ enum ReleaseCatalogClient {
     private static func checksumFromNotes(_ body: String?, fileName: String) -> String? {
         guard let body else { return nil }
         let escapedName = NSRegularExpression.escapedPattern(for: fileName)
-        let pattern = "(?im)^\\s*sha256\\s+\\(escapedName)\\s*:\\s*([a-f0-9]{64})\\s*$"
+        let pattern = "(?im)^\\s*sha256\\s+\(escapedName)\\s*:\\s*([a-f0-9]{64})\\s*$"
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: body, range: NSRange(body.startIndex..., in: body)),
               let range = Range(match.range(at: 1), in: body) else { return nil }
