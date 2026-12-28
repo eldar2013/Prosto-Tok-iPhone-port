@@ -10,6 +10,7 @@ struct ProstoPatchReport: Sendable {
 
 enum ProstoPatchError: LocalizedError {
     case invalidArchive(String)
+    case invalidDownloadedIPA(String)
     case unsafeArchivePath(String)
     case symbolicLink(String)
     case appBundleCount(Int)
@@ -26,6 +27,7 @@ enum ProstoPatchError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidArchive(let value): return "Некорректный ZIP/IPA: \(value)"
+        case .invalidDownloadedIPA(let value): return "Скачанный файл не является корректным IPA: \(value)"
         case .unsafeArchivePath(let value): return "Небезопасный путь в архиве: \(value)"
         case .symbolicLink(let value): return "Символические ссылки не поддерживаются: \(value)"
         case .appBundleCount(let count): return "Ожидался один Payload/*.app, найдено: \(count)"
@@ -52,6 +54,38 @@ enum ProstoIPAPatcher {
     private static let lcLoadWeakDylib: UInt32 = 0x80000018
     private static let headerSize = 32
     private static let dylibCommandSize = 24
+
+    /// Rejects HTML/error pages and truncated or empty archives before enabling the Build button.
+    static func validateDownloadedIPA(at url: URL) throws {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+        guard size >= 1_000_000 else {
+            throw ProstoPatchError.invalidDownloadedIPA("размер \(size) байт, ожидается IPA размером не менее 1 МБ.")
+        }
+
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let header = Array(try handle.read(upToCount: 8) ?? Data())
+        let signature = header.prefix(4).map { String(format: "%02X", $0) }.joined(separator: " ")
+        guard header.count >= 4,
+              header[0] == 0x50, header[1] == 0x4B,
+              [UInt8(0x03), 0x05, 0x07].contains(header[2]) else {
+            throw ProstoPatchError.invalidDownloadedIPA("нет ZIP-сигнатуры PK. Размер: \(size) байт; первые байты: \(signature.isEmpty ? "пусто" : signature). Вероятно, сервер отдал HTML-страницу или другой файл.")
+        }
+
+        guard let archive = Archive(url: url, accessMode: .read) else {
+            throw ProstoPatchError.invalidDownloadedIPA("ZIPFoundation не смог открыть архив. Размер: \(size) байт; сигнатура: \(signature).")
+        }
+        var entries = 0
+        var files = 0
+        for entry in archive {
+            entries += 1
+            if entry.type != .directory { files += 1 }
+        }
+        guard entries > 0, files > 0 else {
+            throw ProstoPatchError.invalidDownloadedIPA("ZIP открыт, но записей: \(entries), файлов: \(files). Размер: \(size) байт; сигнатура: \(signature).")
+        }
+    }
 
     static func patch(inputIPA: URL, modZIP: URL, outputIPA: URL) throws -> ProstoPatchReport {
         let fm = FileManager.default
