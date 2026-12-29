@@ -4,19 +4,19 @@
 
 The repository contains a separate SwiftUI application target named `ProstoInstaller` (`com.prostotok.installer`).
 
-1. The installer opens with a preconfigured direct HTTPS Dropbox download URL. The source field is collapsed under “Источник TikTok · изменить”; the normal flow requires no URL entry. It also accepts a release-feed URL if the user configures one.
+1. The installer uses the SkyTok release catalog `https://skytok.site/releases.json` by default. The source URL is kept in app settings and is not shown beside the main download button.
 2. In catalog mode, `ReleaseCatalogClient` reads a GitHub Releases-compatible JSON array, ignores draft and prerelease entries, and selects the newest release containing `TikTok-<version>.ipa`.
 3. Catalog downloads require a SHA-256 digest from the asset's `digest` field or the release notes. The installer checks the downloaded size when provided and verifies SHA-256 before accepting the file.
 4. The integrated `ProstoIPAPatcher` validates the TikTok bundle ID and exact supported version, module manifest, and arm64 Mach-O; injects a dylib load command; copies the dylib/frameworks; and exports an unsigned IPA.
-5. The finished IPA is saved in the app's persistent storage. The “Сохранить IPA в Файлы” action opens the iOS document exporter so the user can choose a folder in Files. The export document wraps the existing file URL instead of eagerly reading the entire IPA into a second in-memory Data value.
+5. The finished IPA is saved in the app's persistent storage. The “Сохранить IPA в Файлы” action opens the iOS document exporter so the user can choose a folder in Files.
 
-The release-feed format and checksum rules are documented in [RELEASE_CATALOG.md](RELEASE_CATALOG.md).
+## Network and VPN
+
+The SkyTok asset host may refuse requests from some networks or VPN exit addresses with HTTP 403. Prosto Installer uses the iPhone's normal system network route, including an active system VPN; it does not contain a separate proxy or VPN client and does not bypass server access controls. If the host returns 403, check that VPN is connected and, if it already is, try another VPN server or region. A 403 means the server denied that request; it does not prove that the IPA is corrupt.
 
 ## Source configuration
 
-The existing saved default remains a direct Dropbox IPA URL for backward compatibility. A release-feed URL can be entered in the same field and is saved on the device. The repository does not yet publish its own TikTok IPA feed; catalog mode needs a Prosto-owned HTTPS endpoint with published release assets and checksums before it can become the default source.
-
-Direct URL mode remains available for private/manual sources, but does not have catalog metadata and therefore cannot perform catalog-based size or checksum verification.
+The default feed URL is `https://skytok.site/releases.json`. Direct HTTPS IPA URLs remain supported internally for private/manual sources. Direct-link downloads do not have catalog metadata and therefore cannot perform catalog-based size or checksum verification.
 
 ## Limitations
 
@@ -25,7 +25,6 @@ Direct URL mode remains available for private/manual sources, but does not have 
 - Existing embedded mod dylibs are rejected to avoid layering multiple mod runtimes.
 - Framework dependencies and runtime compatibility require separate validation.
 - The current Prosto Tok runtime is bootstrap-only: it logs that it loaded and does not implement TikTok feature hooks.
-- The exporter currently reads the completed IPA into a file document; very large files may create memory pressure on older devices.
 - No resulting IPA has been validated on a physical iPhone. In particular, iOS 27.2.1 compatibility is not claimed.
 
 ## Maintainer release workflow
