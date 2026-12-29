@@ -453,9 +453,11 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
         let finalURL = response.url?.absoluteString ?? "неизвестен"
         let contentType = (response.value(forHTTPHeaderField: "Content-Type") ?? "не указан").lowercased()
         let contentLength = response.value(forHTTPHeaderField: "Content-Length") ?? "не указан"
+        let redirects = redirectTrace.isEmpty ? "перенаправлений нет" : redirectTrace.joined(separator: " | ")
         guard (200..<300).contains(response.statusCode) else {
             didFinish = true
-            onCompletion?(.failure(DownloadError.badHTTPResponse("HTTP \(response.statusCode), URL: \(finalURL)")))
+            let details = "HTTP \(response.statusCode), конечный URL: \(finalURL), цепочка перенаправлений: \(redirects)"
+            onCompletion?(.failure(DownloadError.badHTTPResponse(details)))
             return
         }
         guard !contentType.contains("text/html"), !contentType.contains("application/json") else {
@@ -472,7 +474,6 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
             onCompletion?(.success(destination))
         } catch {
             try? FileManager.default.removeItem(at: destination)
-            let redirects = redirectTrace.isEmpty ? "перенаправлений нет" : redirectTrace.joined(separator: " | ")
             let details = "Ответ: HTTP \(response.statusCode), тип: \(contentType), Content-Length: \(contentLength), конечный URL: \(finalURL), цепочка перенаправлений: \(redirects). \(error.localizedDescription)"
             didFinish = true
             onCompletion?(.failure(DownloadError.badHTTPResponse(details)))
