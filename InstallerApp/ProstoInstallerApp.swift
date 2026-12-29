@@ -345,7 +345,7 @@ private struct InstallerHomeView: View {
                         }
                     case .failure(let error):
                         Task { @MainActor in
-                            self.downloadMessage = "Не удалось скачать TikTok: \\(error.localizedDescription)"
+                            self.downloadMessage = "Не удалось скачать TikTok: \(error.localizedDescription)"
                             self.isDownloading = false
                             self.downloader = nil
                         }
@@ -353,7 +353,7 @@ private struct InstallerHomeView: View {
                 }
                 delegate.start(url: asset.downloadURL)
             } catch {
-                downloadMessage = "Не удалось получить релиз: \\(error.localizedDescription)"
+                downloadMessage = "Не удалось получить релиз: \(error.localizedDescription)"
                 isDownloading = false
                 downloader = nil
             }
