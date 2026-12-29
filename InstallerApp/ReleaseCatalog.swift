@@ -86,6 +86,11 @@ enum ReleaseCatalogClient {
         let digest: String?
         let size: Int64?
 
+        var isSkyTokModPackage: Bool {
+            let lower = name.lowercased()
+            return lower.hasPrefix("skytok-mod") && lower.hasSuffix(".zip")
+        }
+
         enum CodingKeys: String, CodingKey {
             case name, digest, size
             case browserDownloadURL = "browser_download_url"
@@ -115,8 +120,15 @@ enum ReleaseCatalogClient {
             throw ReleaseCatalogError.invalidResponse
         }
 
+        // Match SkyTok ReleaseFeed.fetch(): a release is selectable only when it
+        // contains the mod ZIP as well as a TikTok IPA. This keeps the base IPA
+        // paired with the corresponding published mod build.
         let eligible = releases
-            .filter { $0.draft != true && $0.prerelease != true }
+            .filter {
+                $0.draft != true &&
+                $0.prerelease != true &&
+                ($0.assets ?? []).contains(where: \.isSkyTokModPackage)
+            }
             .sorted {
                 let left = ISO8601DateFormatter().date(from: $0.publishedAt ?? "") ?? .distantPast
                 let right = ISO8601DateFormatter().date(from: $1.publishedAt ?? "") ?? .distantPast
