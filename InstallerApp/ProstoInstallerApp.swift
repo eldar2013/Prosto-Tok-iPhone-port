@@ -54,20 +54,6 @@ private struct InstallerHomeView: View {
                         Label("ШАГ 1 · КАТАЛОГ И ЗАГРУЗКА TIKTOK", systemImage: "arrow.down.circle.fill")
                             .font(.headline)
                             .foregroundStyle(ProstoPalette.yellow)
-                        DisclosureGroup {
-                            TextField("HTTPS-ссылка на каталог или IPA", text: $downloadURLString, axis: .vertical)
-                                .font(.footnote.monospaced())
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .keyboardType(.URL)
-                                .padding(12)
-                                .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
-                        } label: {
-                            Text("Источник TikTok · изменить")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.secondary)
-                        }
-                        .tint(ProstoPalette.yellow)
                         Button(action: downloadTikTok) {
                             HStack {
                                 if isDownloading { ProgressView().tint(.black) }
@@ -489,7 +475,11 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
         case badHTTPResponse(String)
         var errorDescription: String? {
             switch self {
-            case .badHTTPResponse(let details): return "Загрузка не прошла проверку IPA. \(details)"
+            case .badHTTPResponse(let details):
+                if details.contains("HTTP 403") {
+                    return "SkyTok отклонил запрос (HTTP 403). Проверь, что VPN включён. Если он уже включён, попробуй другой VPN-сервер или страну и повтори загрузку. Установщик использует системное VPN-подключение iPhone и не обходит ограничения сервера. \(details)"
+                }
+                return "Загрузка не прошла проверку IPA. \(details)"
             }
         }
     }
