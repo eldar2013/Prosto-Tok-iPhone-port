@@ -398,17 +398,33 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
     private let destinationURL: URL
     private var session: URLSession?
     private var didFinish = false
+    private var redirectTrace: [String] = []
 
     init(destinationURL: URL) {
         self.destinationURL = destinationURL
         super.init()
     }
 
+    // Match SkyTok's Downloader.swift request/session setup: a plain URLRequest,
+    // default URLSession configuration, 60-second request timeout, and no custom headers.
     func start(url: URL) {
         let configuration = URLSessionConfiguration.default
-        configuration.timeoutIntervalForResource = 60 * 60
-        session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
-        session?.downloadTask(with: url).resume()
+        configuration.timeoutIntervalForRequest = 60
+        configuration.waitsForConnectivity = false
+        session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+        var request = URLRequest(url: url)
+        request.cachePolicy = .useProtocolCachePolicy
+        session?.downloadTask(with: request).resume()
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        let from = response.url?.absoluteString ?? "unknown"
+        let to = request.url?.absoluteString ?? "unknown"
+        redirectTrace.append("HTTP \(response.statusCode): \(from) -> \(to)")
+        completionHandler(request)
     }
 
     func cancel() {
@@ -456,7 +472,8 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
             onCompletion?(.success(destination))
         } catch {
             try? FileManager.default.removeItem(at: destination)
-            let details = "Ответ: HTTP \(response.statusCode), тип: \(contentType), Content-Length: \(contentLength), URL: \(finalURL). \(error.localizedDescription)"
+            let redirects = redirectTrace.isEmpty ? "перенаправлений нет" : redirectTrace.joined(separator: " | ")
+            let details = "Ответ: HTTP \(response.statusCode), тип: \(contentType), Content-Length: \(contentLength), конечный URL: \(finalURL), цепочка перенаправлений: \(redirects). \(error.localizedDescription)"
             didFinish = true
             onCompletion?(.failure(DownloadError.badHTTPResponse(details)))
         }
