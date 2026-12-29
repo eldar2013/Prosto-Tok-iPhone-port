@@ -1,10 +1,12 @@
 # Prosto Installer release catalog
 
-The installer can resolve the latest TikTok IPA from an HTTPS release feed instead of requiring a fixed IPA download URL.
+The installer resolves the latest TikTok IPA from the SkyTok HTTPS release feed:
+
+`https://skytok.site/releases.json`
 
 ## Feed format
 
-The feed is a JSON array compatible with the public GitHub Releases response. Each release may contain:
+The feed is expected to be a JSON array compatible with the public GitHub Releases response. Each release may contain:
 
 - `tag_name`, `name`, `body`, `published_at`, `draft`, and `prerelease`
 - `assets[]` with `name`, `browser_download_url`, `size`, and `digest`
@@ -19,15 +21,13 @@ A catalog-based release must publish a SHA-256 digest in the asset's `digest` fi
 sha256 TikTok-<version>.ipa: <64-hex-character-digest>
 ```
 
-The installer checks the downloaded byte count when `size` is present and always verifies SHA-256 for catalog downloads. A mismatch deletes the downloaded file and prevents patching.
+The installer checks the downloaded byte count when `size` is present and verifies SHA-256 for catalog downloads. A mismatch deletes the downloaded file and prevents patching.
 
-A direct HTTPS URL ending in `.ipa` remains supported for private/manual sources. Direct-link downloads do not have catalog metadata and therefore cannot receive the catalog's size or checksum verification.
+A direct HTTPS URL ending in `.ipa` remains supported for private/manual sources. Direct-link downloads do not have catalog metadata and therefore cannot receive catalog size or checksum verification.
 
-## Configure a feed
+## Network access
 
-Paste the HTTPS URL of the release JSON endpoint into the download field in Prosto Installer. The value is saved on the device. The repository does not currently publish a TikTok IPA release feed, so a Prosto-owned endpoint must be configured before catalog mode can be used as the default source.
-
-The catalog client is an independent implementation using the standard GitHub Releases JSON shape. It does not depend on a SkyTok server or any third-party release host.
+The feed and its asset host are separate requests. A release can be listed successfully while its IPA asset request is denied. In particular, the SkyTok asset host may return HTTP 403 depending on the user's network or VPN exit address. iOS URLSession follows the device's system network route, including an active system VPN. Prosto Installer does not provide a built-in VPN, proxy, or access-control bypass. If an asset request returns 403, try a different VPN server or region; the status is a server-side access denial, not an IPA archive-validation result.
 
 ## Current limitations
 
