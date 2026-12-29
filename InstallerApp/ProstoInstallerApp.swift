@@ -12,7 +12,8 @@ struct ProstoInstallerApp: App {
 }
 
 private struct InstallerHomeView: View {
-    @AppStorage("prostotok.tiktokDownloadURL") private var downloadURLString = "https://www.dropbox.com/scl/fi/xzu3sqw8p1mzvgwep4wtu/TikTok.ipa?rlkey=6ccd382vt7ohxu2t9gp6r54lu&dl=1"
+    @AppStorage("prostotok.tiktokDownloadURL") private var downloadURLString = "https://skytok.site/releases.json"
+    private let legacyDropboxURL = "https://www.dropbox.com/scl/fi/xzu3sqw8p1mzvgwep4wtu/TikTok.ipa?rlkey=6ccd382vt7ohxu2t9gp6r54lu&dl=1"
     @State private var downloadedIPA: URL?
     @AppStorage("prostotok.downloadedIPAPath") private var downloadedIPAPath = ""
     @AppStorage("prostotok.patchedIPAPath") private var patchedIPAPath = ""
@@ -229,6 +230,10 @@ private struct InstallerHomeView: View {
     }
 
     private func restoreSavedFiles() {
+        // Migrate existing installs that still have the previous built-in Dropbox default.
+        if downloadURLString == legacyDropboxURL {
+            downloadURLString = "https://skytok.site/releases.json"
+        }
         let fm = FileManager.default
         if !downloadedIPAPath.isEmpty, fm.fileExists(atPath: downloadedIPAPath) {
             downloadedIPA = URL(fileURLWithPath: downloadedIPAPath)
