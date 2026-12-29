@@ -456,7 +456,23 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
         let redirects = redirectTrace.isEmpty ? "перенаправлений нет" : redirectTrace.joined(separator: " | ")
         guard (200..<300).contains(response.statusCode) else {
             didFinish = true
-            let details = "HTTP \(response.statusCode), конечный URL: \(finalURL), цепочка перенаправлений: \(redirects)"
+            let server = response.value(forHTTPHeaderField: "Server") ?? "не указан"
+            let cfRay = response.value(forHTTPHeaderField: "CF-Ray") ?? "не указан"
+            let cfCache = response.value(forHTTPHeaderField: "CF-Cache-Status") ?? "не указан"
+            let requestID = response.value(forHTTPHeaderField: "X-Request-ID")
+                ?? response.value(forHTTPHeaderField: "X-Correlation-ID")
+                ?? "не указан"
+            let bodyExcerpt: String
+            if let handle = try? FileHandle(forReadingFrom: location) {
+                let data = (try? handle.read(upToCount: 2048)) ?? Data()
+                try? handle.close()
+                bodyExcerpt = String(data: data, encoding: .utf8)?
+                    .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? "не текстовый ответ"
+            } else {
+                bodyExcerpt = "не удалось прочитать тело ответа"
+            }
+            let details = "HTTP \(response.statusCode), тип: \(contentType), сервер: \(server), CF-Ray: \(cfRay), CF-Cache-Status: \(cfCache), Request-ID: \(requestID), конечный URL: \(finalURL), цепочка перенаправлений: \(redirects), ответ сервера: \(bodyExcerpt)"
             onCompletion?(.failure(DownloadError.badHTTPResponse(details)))
             return
         }
