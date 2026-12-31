@@ -15,6 +15,8 @@ private struct InstallerHomeView: View {
     @AppStorage("prostotok.tiktokDownloadURL") private var downloadURLString = "https://skytok.site/releases.json"
     @AppStorage("prostotok.dropboxDownloadURL") private var dropboxURLString = "https://www.dropbox.com/scl/fi/0gk80nna0rd7s8xfz1lqp/TikTok.ipa?rlkey=918xh49ueenoliub0ldv6cu39&st=e82m48k2&dl=1"
     @AppStorage("prostotok.downloadSource") private var downloadSource = "dropbox"
+    @AppStorage("prostotok.outputAppName") private var outputAppName = "ProstoTok"
+    @AppStorage("prostotok.outputBundleID") private var outputBundleID = "com.zhiliaoapp.musically"
     private let legacyDropboxURL = "https://www.dropbox.com/scl/fi/xzu3sqw8p1mzvgwep4wtu/TikTok.ipa?rlkey=6ccd382vt7ohxu2t9gp6r54lu&dl=1"
     @State private var downloadedIPA: URL?
     @AppStorage("prostotok.downloadedIPAPath") private var downloadedIPAPath = ""
@@ -397,7 +399,7 @@ private struct InstallerHomeView: View {
         Task {
             do {
                 let report = try await Task.detached(priority: .userInitiated) {
-                    try ProstoIPAPatcher.patch(inputIPA: downloadedIPA, modZIP: moduleZIP, outputIPA: output)
+                    try ProstoIPAPatcher.patch(inputIPA: downloadedIPA, modZIP: moduleZIP, outputIPA: output, appDisplayName: outputAppName, outputBundleIdentifier: outputBundleID)
                 }.value
                 patchedIPA = report.outputURL
                 patchedIPAPath = report.outputURL.path
@@ -571,6 +573,8 @@ private struct InstallerSettingsView: View {
     @AppStorage("prostotok.downloadSource") private var downloadSource = "dropbox"
     @AppStorage("prostotok.dropboxDownloadURL") private var dropboxURLString = "https://www.dropbox.com/scl/fi/0gk80nna0rd7s8xfz1lqp/TikTok.ipa?rlkey=918xh49ueenoliub0ldv6cu39&st=e82m48k2&dl=1"
     @AppStorage("prostotok.tiktokDownloadURL") private var skyTokURLString = "https://skytok.site/releases.json"
+    @AppStorage("prostotok.outputAppName") private var outputAppName = "ProstoTok"
+    @AppStorage("prostotok.outputBundleID") private var outputBundleID = "com.zhiliaoapp.musically"
 
     var body: some View {
         NavigationStack {
@@ -586,6 +590,12 @@ private struct InstallerSettingsView: View {
                          : "Загрузка последней версии через каталог релизов SkyTok.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                }
+                Section("Название и Bundle ID готового приложения") {
+                    TextField("Название приложения", text: $outputAppName).textInputAutocapitalization(.never)
+                    TextField("Bundle ID", text: $outputBundleID).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Text("По умолчанию: ProstoTok и оригинальный Bundle ID TikTok. Изменение Bundle ID может повлиять на совместимость и подпись.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Ссылки источников") {
                     TextField("Dropbox IPA URL", text: $dropboxURLString)
