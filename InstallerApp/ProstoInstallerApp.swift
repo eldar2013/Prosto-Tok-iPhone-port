@@ -396,10 +396,12 @@ private struct InstallerHomeView: View {
             downloadMessage = "Не удалось подготовить папку для готовой сборки: \(error.localizedDescription)"
             return
         }
+        let buildAppName = outputAppName
+        let buildBundleID = outputBundleID
         Task {
             do {
                 let report = try await Task.detached(priority: .userInitiated) {
-                    try ProstoIPAPatcher.patch(inputIPA: downloadedIPA, modZIP: moduleZIP, outputIPA: output, appDisplayName: outputAppName, outputBundleIdentifier: outputBundleID)
+                    try ProstoIPAPatcher.patch(inputIPA: downloadedIPA, modZIP: moduleZIP, outputIPA: output, appDisplayName: buildAppName, outputBundleIdentifier: buildBundleID)
                 }.value
                 patchedIPA = report.outputURL
                 patchedIPAPath = report.outputURL.path
