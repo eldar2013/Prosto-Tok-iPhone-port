@@ -87,7 +87,7 @@ enum ProstoIPAPatcher {
         }
     }
 
-    static func patch(inputIPA: URL, modZIP: URL, outputIPA: URL) throws -> ProstoPatchReport {
+    static func patch(inputIPA: URL, modZIP: URL, outputIPA: URL, appDisplayName: String? = nil, outputBundleIdentifier: String? = nil) throws -> ProstoPatchReport {
         try validateDownloadedIPA(at: inputIPA)
         let fm = FileManager.default
         guard inputIPA.standardizedFileURL != outputIPA.standardizedFileURL,
@@ -189,26 +189,32 @@ enum ProstoIPAPatcher {
             }
         }
 
-        if let additions = manifest["info_plist_additions"] as? [String: Any], !additions.isEmpty {
-            var changed = info
+        var changed = info
+        if let appDisplayName, !appDisplayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let name = String(appDisplayName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+            changed["CFBundleDisplayName"] = name
+            changed["CFBundleName"] = name
+        }
+        let requestedBundleID = outputBundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !requestedBundleID.isEmpty {
+            let valid = requestedBundleID.range(of: "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$", options: .regularExpression) != nil
+            guard valid else { throw ProstoPatchError.invalidManifest("Bundle ID должен быть в формате com.example.app") }
+            changed["CFBundleIdentifier"] = requestedBundleID
+        }
+        if let additions = manifest["info_plist_additions"] as? [String: Any] {
             for (key, value) in additions {
                 guard !["CFBundleIdentifier", "CFBundleExecutable", "CFBundlePackageType"].contains(key) else {
-                    throw ProstoPatchError.invalidManifest("запрещено менять ключ Info.plist: \(key)")
+                    throw ProstoPatchError.invalidManifest("запрещено менять ключ Info.plist: " + key)
                 }
                 changed[key] = value
             }
-            if let schemes = manifest["url_schemes"] as? [String], !schemes.isEmpty {
-                var urlTypes = changed["CFBundleURLTypes"] as? [[String: Any]] ?? []
-                urlTypes.append(["CFBundleURLSchemes": schemes])
-                changed["CFBundleURLTypes"] = urlTypes
-            }
-            let plist = try PropertyListSerialization.data(fromPropertyList: changed, format: .xml, options: 0)
-            try plist.write(to: infoURL, options: .atomic)
-        } else if let schemes = manifest["url_schemes"] as? [String], !schemes.isEmpty {
-            var changed = info
+        }
+        if let schemes = manifest["url_schemes"] as? [String], !schemes.isEmpty {
             var urlTypes = changed["CFBundleURLTypes"] as? [[String: Any]] ?? []
             urlTypes.append(["CFBundleURLSchemes": schemes])
             changed["CFBundleURLTypes"] = urlTypes
+        }
+        if changed as NSDictionary != info as NSDictionary {
             let plist = try PropertyListSerialization.data(fromPropertyList: changed, format: .xml, options: 0)
             try plist.write(to: infoURL, options: .atomic)
         }
@@ -221,7 +227,7 @@ enum ProstoIPAPatcher {
         if fm.fileExists(atPath: outputIPA.path) { try fm.removeItem(at: outputIPA) }
         try fm.copyItem(at: outputURL, to: outputIPA)
 
-        return ProstoPatchReport(bundleIdentifier: actualBundle, tiktokVersion: version,
+        return ProstoPatchReport(bundleIdentifier: changed["CFBundleIdentifier"] as? String ?? actualBundle, tiktokVersion: version,
                                  outputURL: outputIPA, outputBytes: size)
     }
 
