@@ -575,6 +575,10 @@ private struct InstallerSettingsView: View {
     @AppStorage("prostotok.tiktokDownloadURL") private var skyTokURLString = "https://skytok.site/releases.json"
     @AppStorage("prostotok.outputAppName") private var outputAppName = "ProstoTok"
     @AppStorage("prostotok.outputBundleID") private var outputBundleID = "com.zhiliaoapp.musically"
+    @AppStorage("prostotok.downloadedIPAPath") private var downloadedIPAPath = ""
+    @AppStorage("prostotok.patchedIPAPath") private var patchedIPAPath = ""
+    @State private var showOriginalExporter = false
+    @State private var originalDocument: IPAExportDocument?
 
     var body: some View {
         NavigationStack {
@@ -590,6 +594,20 @@ private struct InstallerSettingsView: View {
                          : "Загрузка последней версии через каталог релизов SkyTok.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                }
+                Section("Сохранённый оригинальный TikTok") {
+                    if !downloadedIPAPath.isEmpty, FileManager.default.fileExists(atPath: downloadedIPAPath) {
+                        Button("Сохранить оригинальный IPA в Файлы") {
+                            do { originalDocument = try IPAExportDocument(url: URL(fileURLWithPath: downloadedIPAPath)); showOriginalExporter = true }
+                            catch { }
+                        }
+                        Button("Удалить загруженный TikTok", role: .destructive) {
+                            try? FileManager.default.removeItem(atPath: downloadedIPAPath)
+                            downloadedIPAPath = ""
+                        }
+                    } else {
+                        Text("Оригинальный IPA пока не загружен.").foregroundStyle(.secondary)
+                    }
                 }
                 Section("Название и Bundle ID готового приложения") {
                     TextField("Название приложения", text: $outputAppName).textInputAutocapitalization(.never)
@@ -618,6 +636,7 @@ private struct InstallerSettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(ProstoPalette.background)
+            .fileExporter(isPresented: $showOriginalExporter, document: originalDocument, contentType: .data, defaultFilename: "TikTok-original.ipa") { _ in }
             .navigationTitle("Настройки")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
