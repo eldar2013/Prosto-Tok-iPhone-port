@@ -13,6 +13,8 @@ struct ProstoInstallerApp: App {
 
 private struct InstallerHomeView: View {
     @AppStorage("prostotok.tiktokDownloadURL") private var downloadURLString = "https://skytok.site/releases.json"
+    @AppStorage("prostotok.dropboxDownloadURL") private var dropboxURLString = "https://www.dropbox.com/scl/fi/0gk80nna0rd7s8xfz1lqp/TikTok.ipa?rlkey=918xh49ueenoliub0ldv6cu39&st=e82m48k2&dl=1"
+    @AppStorage("prostotok.downloadSource") private var downloadSource = "dropbox"
     private let legacyDropboxURL = "https://www.dropbox.com/scl/fi/xzu3sqw8p1mzvgwep4wtu/TikTok.ipa?rlkey=6ccd382vt7ohxu2t9gp6r54lu&dl=1"
     @State private var downloadedIPA: URL?
     @AppStorage("prostotok.downloadedIPAPath") private var downloadedIPAPath = ""
@@ -29,11 +31,24 @@ private struct InstallerHomeView: View {
     @State private var downloader: TikTokDownloadDelegate?
     @State private var releaseAssetDescription: String?
 
+    private var activeDownloadURLString: String {
+        downloadSource == "dropbox" ? dropboxURLString : downloadURLString
+    }
+
     private var validDownloadURL: URL? {
-        guard let url = URL(string: downloadURLString.trimmingCharacters(in: .whitespacesAndNewlines)),
-              url.scheme?.lowercased() == "https",
-              url.host != nil else { return nil }
-        return url
+        guard var components = URLComponents(string: activeDownloadURLString.trimmingCharacters(in: .whitespacesAndNewlines)),
+              components.scheme?.lowercased() == "https",
+              components.host != nil else { return nil }
+        if downloadSource == "dropbox" {
+            var items = components.queryItems ?? []
+            if let index = items.firstIndex(where: { $0.name == "dl" }) {
+                items[index].value = "1"
+            } else {
+                items.append(URLQueryItem(name: "dl", value: "1"))
+            }
+            components.queryItems = items
+        }
+        return components.url
     }
 
     var body: some View {
@@ -180,7 +195,7 @@ private struct InstallerHomeView: View {
             .background(ProstoPalette.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .onAppear(perform: restoreSavedFiles)
-            .sheet(isPresented: $showSettings) { InstallerCreditsView() }
+            .sheet(isPresented: $showSettings) { InstallerSettingsView() }
             .fileExporter(
                 isPresented: $showExporter,
                 document: exportDocument,
@@ -216,9 +231,12 @@ private struct InstallerHomeView: View {
     }
 
     private func restoreSavedFiles() {
-        // Migrate existing installs that still have the previous built-in Dropbox default.
+        // Migrate old builds and retain the newly supplied Dropbox IPA as the default source.
         if downloadURLString == legacyDropboxURL {
             downloadURLString = "https://skytok.site/releases.json"
+        }
+        if dropboxURLString.isEmpty {
+            dropboxURLString = "https://www.dropbox.com/scl/fi/0gk80nna0rd7s8xfz1lqp/TikTok.ipa?rlkey=918xh49ueenoliub0ldv6cu39&st=e82m48k2&dl=1"
         }
         let fm = FileManager.default
         if !downloadedIPAPath.isEmpty, fm.fileExists(atPath: downloadedIPAPath) {
@@ -548,28 +566,50 @@ private enum ProstoPalette {
     static let yellow = Color(red: 1.0, green: 0.84, blue: 0.0)
 }
 
-private struct InstallerCreditsView: View {
-    @Environment(\.dismiss) private var dismiss
+private struct InstallerSettingsView: View {
+    @Environment(\\.dismiss) private var dismiss
+    @AppStorage("prostotok.downloadSource") private var downloadSource = "dropbox"
+    @AppStorage("prostotok.dropboxDownloadURL") private var dropboxURLString = "https://www.dropbox.com/scl/fi/0gk80nna0rd7s8xfz1lqp/TikTok.ipa?rlkey=918xh49ueenoliub0ldv6cu39&st=e82m48k2&dl=1"
+    @AppStorage("prostotok.tiktokDownloadURL") private var skyTokURLString = "https://skytok.site/releases.json"
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("О проекте").font(.title2.bold()).foregroundStyle(.white)
-                    Text("Prosto Installer — самостоятельный установщик и патчер для iOS.").foregroundStyle(.secondary)
-                    Divider().overlay(.white.opacity(0.12))
-                    Text("Функциональный ориентир").font(.headline).foregroundStyle(ProstoPalette.yellow)
-                    Text("SkyTok — © @nebeesny (небесный).").font(.body.weight(.semibold)).foregroundStyle(.white)
-                    Text("SkyTok изучался как функциональный ориентир. Его исходный код в Prosto Installer и модуль Prosto Tok не включён. Реализация самостоятельная.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    Text("Prosto Tok не является официальной сборкой SkyTok и не создан его автором.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Text("TikTok является продуктом ByteDance. Prosto Tok не связан с ByteDance и не одобрен компанией.")
-                        .font(.footnote).foregroundStyle(.secondary)
+            Form {
+                Section("Источник TikTok") {
+                    Picker("Сервер", selection: $downloadSource) {
+                        Text("Dropbox").tag("dropbox")
+                        Text("SkyTok").tag("skytok")
+                    }
+                    .pickerStyle(.segmented)
+                    Text(downloadSource == "dropbox"
+                         ? "Загрузка IPA напрямую из Dropbox. Ссылка уже настроена."
+                         : "Загрузка последней версии через каталог релизов SkyTok.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(22)
+                Section("Ссылки источников") {
+                    TextField("Dropbox IPA URL", text: $dropboxURLString)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                    TextField("SkyTok releases.json URL", text: $skyTokURLString)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                }
+                Section("О проекте и авторство") {
+                    Text("Prosto Installer — самостоятельный установщик и патчер для iOS.")
+                    Text("SkyTok — © @nebeesny (небесный).")
+                    Text("SkyTok изучался как функциональный ориентир. Его исходный код в Prosto Installer и модуль Prosto Tok не включён. Реализация самостоятельная.")
+                    Text("Prosto Tok не является официальной сборкой SkyTok и не создан его автором.")
+                    Text("TikTok является продуктом ByteDance. Prosto Tok не связан с ByteDance и не одобрен компанией.")
+                }
+                .foregroundStyle(.secondary)
             }
-            .background(ProstoPalette.background.ignoresSafeArea())
+            .scrollContentBackground(.hidden)
+            .background(ProstoPalette.background)
+            .navigationTitle("Настройки")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Готово") { dismiss() }.tint(ProstoPalette.yellow)
