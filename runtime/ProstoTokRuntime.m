@@ -83,7 +83,7 @@ static void PTLog(NSString *format, ...) {
         NSString *path = PTLogPath();
         NSFileManager *fm = NSFileManager.defaultManager;
         NSNumber *size = nil;
-        if ([fm.fileExistsAtPath:path]) {
+        if ([fm fileExistsAtPath:path]) {
             NSDictionary *attrs = [fm attributesOfItemAtPath:path error:nil];
             if (attrs) size = attrs[NSFileSize];
         }
