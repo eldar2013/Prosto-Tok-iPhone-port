@@ -78,7 +78,8 @@ static void PTLog(NSString *format, ...) {
     NSString *message = [[NSString alloc] initWithFormat:format arguments:args];
     va_end(args);
     NSLog(@"[Prosto Tok] %@", message);
-    @synchronized (PTLockObject()) {
+    NSObject *lock = PTLockObject();
+    @synchronized (lock) {
         NSString *path = PTLogPath();
         NSFileManager *fm = NSFileManager.defaultManager;
         NSNumber *size = nil;
@@ -101,7 +102,8 @@ static void PTLog(NSString *format, ...) {
 }
 
 static NSString *PTLogText(void) {
-    @synchronized (PTLockObject()) {
+    NSObject *lock = PTLockObject();
+    @synchronized (lock) {
         NSString *text = [NSString stringWithContentsOfFile:PTLogPath() encoding:NSUTF8StringEncoding error:nil];
         if (!text.length) return @"Журнал пуст.";
         if (text.length > 60000) return [text substringFromIndex:text.length - 60000];
@@ -109,7 +111,8 @@ static NSString *PTLogText(void) {
     }
 }
 static void PTClearLog(void) {
-    @synchronized (PTLockObject()) {
+    NSObject *lock = PTLockObject();
+    @synchronized (lock) {
         [@"" writeToFile:PTLogPath() atomically:YES encoding:NSUTF8StringEncoding error:nil];
     }
 }
@@ -123,11 +126,13 @@ static NSMutableArray<NSString *> *PTHookLines(void) {
 static void PTRecordHook(NSString *name, BOOL ok, NSString *detail) {
     NSString *line = [NSString stringWithFormat:@"%@  %@%@", ok ? @"OK  " : @"MISS", name,
                       detail.length ? [NSString stringWithFormat:@" — %@", detail] : @""];
-    @synchronized (PTLockObject()) { [PTHookLines() addObject:line]; }
+    NSObject *lock = PTLockObject();
+    @synchronized (lock) { [PTHookLines() addObject:line]; }
     PTLog(@"[hook] %@", line);
 }
 static NSString *PTHookStatusText(void) {
-    @synchronized (PTLockObject()) {
+    NSObject *lock = PTLockObject();
+    @synchronized (lock) {
         NSMutableArray<NSString *> *lines = PTHookLines();
         return lines.count ? [lines componentsJoinedByString:@"\n"] : @"Хуки ещё не устанавливались.";
     }
