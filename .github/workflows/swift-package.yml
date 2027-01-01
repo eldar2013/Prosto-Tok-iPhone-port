@@ -82,7 +82,7 @@ jobs:
       - name: Generate Prosto Installer app icon asset
         run: |
           python3 -m pip install Pillow
-          mkdir -p InstallerApp/Assets.xcassets/AppIcon.appiconset
+          mkdir -p InstallerApp/Assets.xcassets/AppIcon.appiconset InstallerResources
           python3 - <<'PY'
           from PIL import Image, ImageDraw, ImageFont
           size = 1024
@@ -97,6 +97,7 @@ jobs:
           y = (size - (bbox[3] - bbox[1])) / 2 - bbox[1] - 8
           draw.text((x, y), "P", font=font, fill=(255, 214, 0))
           image.save("InstallerApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png")
+          image.save("InstallerResources/ProstoTok-Mod-Icon.png")
           PY
           cat > InstallerApp/Assets.xcassets/AppIcon.appiconset/Contents.json <<'JSON'
           {
