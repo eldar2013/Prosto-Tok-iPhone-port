@@ -409,7 +409,7 @@ private struct InstallerHomeView: View {
                         Label("Оригинальная иконка Prosto Tok", systemImage: useCustomIcon ? "circle" : "largecircle.fill.circle")
                     }
                     PhotosPicker(selection: $customIconItem, matching: .images) {
-                        Label("Выбрать свою иконку из галереи", systemImage: useCustomIcon ? "largecircle.fill.circle" : "circle")
+                        Label("Выбрать свою иконку из галереи", systemImage: "photo")
                     }
                     if useCustomIcon, let customIconData, let image = UIImage(data: customIconData) {
                         Image(uiImage: image).resizable().scaledToFit().frame(width: 88, height: 88).clipShape(RoundedRectangle(cornerRadius: 16))
