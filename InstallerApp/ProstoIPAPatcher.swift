@@ -1,5 +1,6 @@
 import Foundation
 import ZIPFoundation
+import UIKit
 
 struct ProstoPatchReport: Sendable {
     let bundleIdentifier: String
@@ -87,7 +88,7 @@ enum ProstoIPAPatcher {
         }
     }
 
-    static func patch(inputIPA: URL, modZIP: URL, outputIPA: URL, appDisplayName: String? = nil, outputBundleIdentifier: String? = nil) throws -> ProstoPatchReport {
+    static func patch(inputIPA: URL, modZIP: URL, outputIPA: URL, appDisplayName: String? = nil, outputBundleIdentifier: String? = nil, customIconData: Data? = nil) throws -> ProstoPatchReport {
         try validateDownloadedIPA(at: inputIPA)
         let fm = FileManager.default
         guard inputIPA.standardizedFileURL != outputIPA.standardizedFileURL,
@@ -200,6 +201,37 @@ enum ProstoIPAPatcher {
             let valid = requestedBundleID.range(of: "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$", options: .regularExpression) != nil
             guard valid else { throw ProstoPatchError.invalidManifest("Bundle ID должен быть в формате com.example.app") }
             changed["CFBundleIdentifier"] = requestedBundleID
+        }
+        if let customIconData {
+            guard let sourceImage = UIImage(data: customIconData), sourceImage.size.width > 0, sourceImage.size.height > 0 else {
+                throw ProstoPatchError.invalidManifest("не удалось прочитать выбранное изображение иконки")
+            }
+            let canvas = CGSize(width: 1024, height: 1024)
+            let renderer = UIGraphicsImageRenderer(size: canvas)
+            let iconImage = renderer.image { context in
+                UIColor.black.setFill()
+                context.fill(CGRect(origin: .zero, size: canvas))
+                let sourceSize = sourceImage.size
+                let scale = max(canvas.width / sourceSize.width, canvas.height / sourceSize.height)
+                let drawSize = CGSize(width: sourceSize.width * scale, height: sourceSize.height * scale)
+                let drawRect = CGRect(x: (canvas.width - drawSize.width) / 2,
+                                      y: (canvas.height - drawSize.height) / 2,
+                                      width: drawSize.width, height: drawSize.height)
+                sourceImage.draw(in: drawRect)
+            }
+            guard let png = iconImage.pngData() else {
+                throw ProstoPatchError.invalidManifest("не удалось преобразовать иконку в PNG")
+            }
+            let iconFileName = "ProstoTokCustomIcon.png"
+            try png.write(to: appURL.appendingPathComponent(iconFileName), options: .atomic)
+            changed["CFBundleIconFiles"] = ["ProstoTokCustomIcon"]
+            changed["CFBundleIcons"] = [
+                "CFBundlePrimaryIcon": [
+                    "CFBundleIconFiles": ["ProstoTokCustomIcon"],
+                    "UIPrerenderedIcon": true
+                ]
+            ]
+            changed.removeValue(forKey: "CFBundleIconName")
         }
         if let additions = manifest["info_plist_additions"] as? [String: Any] {
             for (key, value) in additions {
