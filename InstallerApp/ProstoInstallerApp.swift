@@ -35,6 +35,7 @@ private struct InstallerHomeView: View {
     @State private var buildBundleID = "com.zhiliaoapp.musically"
     @State private var customIconItem: PhotosPickerItem?
     @State private var customIconData: Data?
+    @State private var useCustomIcon = false
     @State private var downloader: TikTokDownloadDelegate?
     @State private var releaseAssetDescription: String?
 
@@ -390,6 +391,7 @@ private struct InstallerHomeView: View {
         buildBundleID = outputBundleID
         customIconItem = nil
         customIconData = nil
+        useCustomIcon = false
         showBuildOptions = true
     }
 
@@ -397,14 +399,23 @@ private struct InstallerHomeView: View {
         NavigationStack {
             Form {
                 Section("Иконка приложения") {
-                    Label("Стандартная иконка TikTok", systemImage: "app.fill")
-                    PhotosPicker(selection: $customIconItem, matching: .images) {
-                        Label(customIconData == nil ? "Выбрать свою иконку из галереи" : "Иконка выбрана · изменить", systemImage: "photo")
+                    Button {
+                        useCustomIcon = false
+                        customIconItem = nil
+                        customIconData = nil
+                    } label: {
+                        Label("Оригинальная иконка Prosto Tok", systemImage: useCustomIcon ? "circle" : "largecircle.fill.circle")
                     }
-                    if let customIconData, let image = UIImage(data: customIconData) {
+                    PhotosPicker(selection: $customIconItem, matching: .images) {
+                        Label("Выбрать свою иконку из галереи", systemImage: useCustomIcon ? "largecircle.fill.circle" : "circle")
+                    }
+                    if useCustomIcon, let customIconData, let image = UIImage(data: customIconData) {
+                        Image(uiImage: image).resizable().scaledToFit().frame(width: 88, height: 88).clipShape(RoundedRectangle(cornerRadius: 16))
+                    } else if let url = Bundle.main.url(forResource: "ProstoTok-Mod-Icon", withExtension: "png"),
+                              let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
                         Image(uiImage: image).resizable().scaledToFit().frame(width: 88, height: 88).clipShape(RoundedRectangle(cornerRadius: 16))
                     }
-                    Text("Если фото не выбрано, сохранится исходная иконка TikTok.")
+                    Text("По умолчанию используется встроенная иконка Prosto Tok. Можно заменить её фотографией.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Название приложения") {
@@ -433,7 +444,12 @@ private struct InstallerHomeView: View {
                 }
             }
             .onChange(of: customIconItem) { _, item in
-                Task { customIconData = try? await item?.loadTransferable(type: Data.self) }
+                guard let item else { return }
+                Task {
+                    let data = try? await item.loadTransferable(type: Data.self)
+                    customIconData = data
+                    useCustomIcon = data != nil
+                }
             }
         }
         .preferredColorScheme(.dark)
@@ -459,10 +475,11 @@ private struct InstallerHomeView: View {
         }
         let buildAppName = outputAppName
         let buildBundleID = outputBundleID
+        let selectedIconData = useCustomIcon ? customIconData : Bundle.main.url(forResource: "ProstoTok-Mod-Icon", withExtension: "png").flatMap { try? Data(contentsOf: $0) }
         Task {
             do {
                 let report = try await Task.detached(priority: .userInitiated) {
-                    try ProstoIPAPatcher.patch(inputIPA: downloadedIPA, modZIP: moduleZIP, outputIPA: output, appDisplayName: buildAppName, outputBundleIdentifier: buildBundleID, customIconData: customIconData)
+                    try ProstoIPAPatcher.patch(inputIPA: downloadedIPA, modZIP: moduleZIP, outputIPA: output, appDisplayName: buildAppName, outputBundleIdentifier: buildBundleID, customIconData: selectedIconData)
                 }.value
                 patchedIPA = report.outputURL
                 patchedIPAPath = report.outputURL.path
