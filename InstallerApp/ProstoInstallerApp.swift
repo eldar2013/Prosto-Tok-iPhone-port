@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import PhotosUI
 import ZIPFoundation
 
 @main
@@ -15,8 +16,6 @@ private struct InstallerHomeView: View {
     @AppStorage("prostotok.tiktokDownloadURL") private var downloadURLString = "https://skytok.site/releases.json"
     @AppStorage("prostotok.dropboxDownloadURL") private var dropboxURLString = "https://www.dropbox.com/scl/fi/0gk80nna0rd7s8xfz1lqp/TikTok.ipa?rlkey=918xh49ueenoliub0ldv6cu39&st=e82m48k2&dl=1"
     @AppStorage("prostotok.downloadSource") private var downloadSource = "dropbox"
-    @AppStorage("prostotok.outputAppName") private var outputAppName = "ProstoTok"
-    @AppStorage("prostotok.outputBundleID") private var outputBundleID = "com.zhiliaoapp.musically"
     private let legacyDropboxURL = "https://www.dropbox.com/scl/fi/xzu3sqw8p1mzvgwep4wtu/TikTok.ipa?rlkey=6ccd382vt7ohxu2t9gp6r54lu&dl=1"
     @State private var downloadedIPA: URL?
     @AppStorage("prostotok.downloadedIPAPath") private var downloadedIPAPath = ""
@@ -30,6 +29,11 @@ private struct InstallerHomeView: View {
     @State private var showExporter = false
     @State private var exportDocument: IPAExportDocument?
     @State private var showSettings = false
+    @State private var showBuildOptions = false
+    @State private var buildName = "ProstoTok"
+    @State private var buildBundleID = "com.zhiliaoapp.musically"
+    @State private var customIconItem: PhotosPickerItem?
+    @State private var customIconData: Data?
     @State private var downloader: TikTokDownloadDelegate?
     @State private var releaseAssetDescription: String?
 
@@ -198,6 +202,7 @@ private struct InstallerHomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .onAppear(perform: restoreSavedFiles)
             .sheet(isPresented: $showSettings) { InstallerSettingsView() }
+            .sheet(isPresented: $showBuildOptions) { buildOptionsSheet }
             .fileExporter(
                 isPresented: $showExporter,
                 document: exportDocument,
@@ -379,6 +384,61 @@ private struct InstallerHomeView: View {
     }
 
     private func startPatching() {
+        guard downloadedIPA != nil, !isPatching else { return }
+        buildName = outputAppName
+        buildBundleID = outputBundleID
+        customIconItem = nil
+        customIconData = nil
+        showBuildOptions = true
+    }
+
+    private var buildOptionsSheet: some View {
+        NavigationStack {
+            Form {
+                Section("Иконка приложения") {
+                    Label("Стандартная иконка TikTok", systemImage: "app.fill")
+                    PhotosPicker(selection: $customIconItem, matching: .images) {
+                        Label(customIconData == nil ? "Выбрать свою иконку из галереи" : "Иконка выбрана · изменить", systemImage: "photo")
+                    }
+                    if let customIconData, let image = UIImage(data: customIconData) {
+                        Image(uiImage: image).resizable().scaledToFit().frame(width: 88, height: 88).clipShape(RoundedRectangle(cornerRadius: 16))
+                    }
+                    Text("Если фото не выбрано, сохранится исходная иконка TikTok.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Название приложения") {
+                    TextField("Название", text: $buildName).textInputAutocapitalization(.never)
+                }
+                Section("Bundle ID") {
+                    TextField("Bundle ID", text: $buildBundleID).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button("Вернуть оригинальный Bundle ID TikTok") { buildBundleID = "com.zhiliaoapp.musically" }
+                    Text("Изменение Bundle ID влияет на подпись и может нарушить работу связанных сервисов.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Параметры сборки")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { showBuildOptions = false } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Собрать") {
+                        outputAppName = buildName
+                        outputBundleID = buildBundleID
+                        showBuildOptions = false
+                        performBuild()
+                    }
+                    .disabled(buildName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .tint(ProstoPalette.yellow)
+                }
+            }
+            .onChange(of: customIconItem) { _, item in
+                Task { customIconData = try? await item?.loadTransferable(type: Data.self) }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func performBuild() {
         guard let downloadedIPA, !isPatching else { return }
         guard let moduleZIP = bundledModuleURL() else {
             downloadMessage = "Встроенный модуль не найден в приложении. Сборка установщика настроена неправильно."
@@ -401,7 +461,7 @@ private struct InstallerHomeView: View {
         Task {
             do {
                 let report = try await Task.detached(priority: .userInitiated) {
-                    try ProstoIPAPatcher.patch(inputIPA: downloadedIPA, modZIP: moduleZIP, outputIPA: output, appDisplayName: buildAppName, outputBundleIdentifier: buildBundleID)
+                    try ProstoIPAPatcher.patch(inputIPA: downloadedIPA, modZIP: moduleZIP, outputIPA: output, appDisplayName: buildAppName, outputBundleIdentifier: buildBundleID, customIconData: customIconData)
                 }.value
                 patchedIPA = report.outputURL
                 patchedIPAPath = report.outputURL.path
@@ -610,12 +670,6 @@ private struct InstallerSettingsView: View {
                     } else {
                         Text("Оригинальный IPA пока не загружен.").foregroundStyle(.secondary)
                     }
-                }
-                Section("Название и Bundle ID готового приложения") {
-                    TextField("Название приложения", text: $outputAppName).textInputAutocapitalization(.never)
-                    TextField("Bundle ID", text: $outputBundleID).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Text("По умолчанию: ProstoTok и оригинальный Bundle ID TikTok. Изменение Bundle ID может повлиять на совместимость и подпись.")
-                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Ссылки источников") {
                     TextField("Dropbox IPA URL", text: $dropboxURLString)
