@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build-and-test:
     name: Build app and run tests
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 40
     steps:
       - name: Check out source
@@ -40,14 +40,21 @@ jobs:
           mkdir -p build/mod
           cp build/runtime/ProstoTok.dylib build/mod/ProstoTok.dylib
           cp mod.json build/mod/mod.json
+          python3 - <<'PY'
+          import json
+          with open("build/mod/mod.json", encoding="utf-8") as f:
+              manifest = json.load(f)
+          assert "48.2.0" in manifest.get("tiktok_versions", []), manifest
+          assert manifest.get("dylib") == "ProstoTok.dylib", manifest
+          PY
           (cd build/mod && /usr/bin/zip -qr ../ProstoTok-mod.zip .)
 
-      - name: Stage module for Xcode resources
+      - name: Stage Prosto Tok module for Xcode resources
         run: |
           mkdir -p InstallerResources
-          cp build/ProstoTok-mod.zip InstallerResources/ProstoTok-mod-bootstrap.zip
+          cp build/ProstoTok-mod.zip InstallerResources/ProstoTok-mod.zip
 
-      - name: Upload module ZIP
+      - name: Upload Prosto Tok module ZIP
         uses: actions/upload-artifact@v4
         with:
           name: prostotok-mod
@@ -68,6 +75,57 @@ jobs:
 
       - name: Install XcodeGen
         run: brew install xcodegen
+
+      - name: Generate Prosto Installer app icon asset
+        run: |
+          mkdir -p InstallerApp/Assets.xcassets/AppIcon.appiconset InstallerResources
+          cat > /tmp/generate-prostotok-icon.swift <<'SWIFT'
+          import AppKit
+          import Foundation
+
+          let size = 1024
+          let image = NSImage(size: NSSize(width: size, height: size))
+          image.lockFocus()
+          NSColor(calibratedRed: 9/255, green: 9/255, blue: 9/255, alpha: 1).setFill()
+          NSBezierPath(rect: NSRect(x: 0, y: 0, width: size, height: size)).fill()
+          NSColor(calibratedRed: 1, green: 214/255, blue: 0, alpha: 1).setFill()
+          NSBezierPath(roundedRect: NSRect(x: 76, y: 76, width: 872, height: 872), xRadius: 220, yRadius: 220).fill()
+          NSColor(calibratedRed: 18/255, green: 18/255, blue: 18/255, alpha: 1).setFill()
+          NSBezierPath(roundedRect: NSRect(x: 156, y: 156, width: 712, height: 712), xRadius: 170, yRadius: 170).fill()
+          let paragraph = NSMutableParagraphStyle()
+          paragraph.alignment = .center
+          let attributes: [NSAttributedString.Key: Any] = [
+              .font: NSFont.boldSystemFont(ofSize: 470),
+              .foregroundColor: NSColor(calibratedRed: 1, green: 214/255, blue: 0, alpha: 1),
+              .paragraphStyle: paragraph
+          ]
+          ("P" as NSString).draw(in: NSRect(x: 156, y: 210, width: 712, height: 590), withAttributes: attributes)
+          image.unlockFocus()
+          guard let tiff = image.tiffRepresentation,
+                let bitmap = NSBitmapImageRep(data: tiff),
+                let png = bitmap.representation(using: .png, properties: [:]) else {
+              fatalError("Unable to render installer icon")
+          }
+          try png.write(to: URL(fileURLWithPath: "InstallerApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png"))
+          try png.write(to: URL(fileURLWithPath: "InstallerResources/ProstoTok-Mod-Icon.png"))
+          SWIFT
+          swift /tmp/generate-prostotok-icon.swift
+          cat > InstallerApp/Assets.xcassets/AppIcon.appiconset/Contents.json <<'JSON'
+          {
+            "images": [
+              {
+                "filename": "AppIcon.png",
+                "idiom": "universal",
+                "platform": "ios",
+                "size": "1024x1024"
+              }
+            ],
+            "info": {
+              "author": "xcode",
+              "version": 1
+            }
+          }
+          JSON
 
       - name: Generate Xcode project
         run: xcodegen generate
@@ -105,8 +163,8 @@ jobs:
             build
           APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/Prosto Installer.app"
           test -d "$APP_PATH"
-          MODULE_PATH="$(find "$APP_PATH" -type f -name 'ProstoTok-mod-bootstrap.zip' -print -quit)"
-          test -n "$MODULE_PATH" || { echo "Bootstrap module ZIP missing from installer app bundle"; exit 1; }
+          MODULE_PATH="$(find "$APP_PATH" -type f -name 'ProstoTok-mod.zip' -print -quit)"
+          test -n "$MODULE_PATH" || { echo "Prosto Tok module ZIP missing from installer app bundle"; exit 1; }
           unzip -t "$MODULE_PATH"
           mkdir -p build/installer-ipa/Payload
           cp -R "$APP_PATH" build/installer-ipa/Payload/
