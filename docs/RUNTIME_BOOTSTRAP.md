@@ -1,22 +1,24 @@
 # Runtime bootstrap
 
-The first runtime target is intentionally minimal. \`runtime/ProstoTokRuntime.m\` is compiled into an arm64 iOS dynamic library named \`ProstoTok.dylib\`. Its constructor checks that the host bundle identifier is TikTok and emits one diagnostic log line.
+The first bootstrap stage is superseded by the feature runtime in `runtime/ProstoTokRuntime.m`. The target is TikTok 48.2.0 (482034), thin arm64. The constructor checks the host bundle identifier and exact version before installing anything; a different version runs plain.
 
-This bootstrap proves only that we can produce a correctly targeted dylib artifact. It does not contain feature hooks and is not a user-facing mod release.
+The runtime now includes guarded feed list hooks, a local region profile (locale/time zone/carrier metadata), avatar shapes and rotation, a weather overlay, persistent settings, JSON export/import, diagnostics, and the floating PT menu. It is still an independent, version-specific runtime: every hook is optional and writes an `OK` or `MISS` line into the diagnostics page.
 
 Build locally on macOS with Xcode command-line tools:
 
-\`\`\`bash
+```bash
 tools/build_runtime.sh
-\`\`\`
+```
 
-The output is \`build/runtime/ProstoTok.dylib\`. GitHub Actions also builds this target and uploads it as the \`prostotok-runtime-bootstrap\` artifact.
+The output is `build/runtime/ProstoTok.dylib`. GitHub Actions builds the same target and uploads it as the `prostotok-runtime` artifact, together with the module ZIP.
 
-The next gate is to test the dylib against the exact TikTok executable and confirm:
+The next gate is a real signed launch on the target iPhone:
 - both binaries contain a compatible arm64 slice;
 - the app executable has enough unused load-command space;
 - the patched app is re-signed by the user;
-- TikTok launches and the constructor log appears;
-- no unexpected crashes occur.
+- TikTok launches and the runtime log appears;
+- the diagnostics page reports which hooks installed;
+- no unexpected crashes occur during feed scrolling;
+- each switch is tested separately and settings survive a restart.
 
-Only after that baseline works should we add individual feature hooks, one at a time. A runtime load test is not evidence that region spoofing, ad filtering, downloading, or other mod features work.
+Only after that test should `mod.json` compatibility or individual feature behavior be described as verified.

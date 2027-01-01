@@ -13,14 +13,16 @@ The supplied TikTok 47.4.0 (474032) reference IPA is already modified: it contai
 The iOS repo currently contains:
 - A separate **Prosto Installer** app target with an integrated Swift ZIPFoundation patcher. It validates the TikTok bundle ID and exact supported version, checks the module manifest and arm64 Mach-O, injects a dylib load command, and exports an unsigned IPA.
 - A Python CLI patcher with automated tests.
-- An arm64 runtime bootstrap that currently only logs that it loaded. **It does not implement TikTok mod features yet.**
-- A maintainer-only build script at `tools/build_unsigned_ipa.sh` for generating one unsigned IPA from a compatible TikTok IPA and a module ZIP. It blocks the current bootstrap by default.
+- A real Objective-C runtime (`runtime/ProstoTokRuntime.m`) targeting TikTok 48.2.0: guarded feed hooks, local region profile (locale/time zone/carrier metadata), avatar masks and rotation, weather overlay, persistent settings, JSON backup/import, local diagnostics, and the floating PT menu.
+- A maintainer-only build script at `tools/build_unsigned_ipa.sh` for generating one unsigned IPA from a compatible TikTok IPA and a module ZIP.
 
-No finished Prosto Tok IPA has been tested on a physical iPhone. No compatibility claim is made for iOS 27.2.1 or any other device/OS combination.
+No finished Prosto Tok IPA has been tested on a physical iPhone. The runtime is built for TikTok 48.2.0 (482034), but every hook is optional and must be confirmed in the diagnostics page on a device. No compatibility claim is made for iOS 27.2.1 or any other device/OS combination.
 
 See [docs/RELEASES.md](docs/RELEASES.md) for the single-maintainer build model, release policy, and release gates.
 
 See [docs/IPA_AUDIT_47_4_0.md](docs/IPA_AUDIT_47_4_0.md), [docs/IPA_PATCHER.md](docs/IPA_PATCHER.md), [docs/PROSTO_INSTALLER.md](docs/PROSTO_INSTALLER.md), and [docs/RUNTIME_BOOTSTRAP.md](docs/RUNTIME_BOOTSTRAP.md) for implementation details and limitations.
+
+See [docs/IPA_AUDIT_48_2_0.md](docs/IPA_AUDIT_48_2_0.md) for the TikTok 48.2.0 integration audit and [docs/BUILD_48_2_0.md](docs/BUILD_48_2_0.md) for build, ZIP and injection instructions. The supplied IPA identifies itself as 48.2.0 (482034); runtime compatibility remains unverified.
 
 See [docs/PROSTO_TOK_MOD_DIRECTION.md](docs/PROSTO_TOK_MOD_DIRECTION.md) for the product definition and constraints.
 

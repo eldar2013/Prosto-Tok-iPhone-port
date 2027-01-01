@@ -30,7 +30,7 @@ Example `mod.json`:
 {
   "schema_version": 1,
   "bundle_id": "com.zhiliaoapp.musically",
-  "tiktok_versions": ["47.4.0"],
+  "tiktok_versions": ["48.2.0"],
   "dylib": "ProstoTok.dylib",
   "frameworks": [],
   "url_schemes": [],
