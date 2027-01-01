@@ -1,5 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import PhotosUI
+import UIKit
 import ZIPFoundation
 
 @main
@@ -12,7 +14,10 @@ struct ProstoInstallerApp: App {
 }
 
 private struct InstallerHomeView: View {
-    @AppStorage("prostotok.tiktokDownloadURL") private var downloadURLString = "https://www.dropbox.com/scl/fi/xzu3sqw8p1mzvgwep4wtu/TikTok.ipa?rlkey=6ccd382vt7ohxu2t9gp6r54lu&dl=1"
+    @AppStorage("prostotok.tiktokDownloadURL") private var downloadURLString = "https://skytok.site/releases.json"
+    @AppStorage("prostotok.dropboxDownloadURL") private var dropboxURLString = "https://www.dropbox.com/scl/fi/0gk80nna0rd7s8xfz1lqp/TikTok.ipa?rlkey=918xh49ueenoliub0ldv6cu39&st=e82m48k2&dl=1"
+    @AppStorage("prostotok.downloadSource") private var downloadSource = "dropbox"
+    private let legacyDropboxURL = "https://www.dropbox.com/scl/fi/xzu3sqw8p1mzvgwep4wtu/TikTok.ipa?rlkey=6ccd382vt7ohxu2t9gp6r54lu&dl=1"
     @State private var downloadedIPA: URL?
     @AppStorage("prostotok.downloadedIPAPath") private var downloadedIPAPath = ""
     @AppStorage("prostotok.patchedIPAPath") private var patchedIPAPath = ""
@@ -25,13 +30,35 @@ private struct InstallerHomeView: View {
     @State private var showExporter = false
     @State private var exportDocument: IPAExportDocument?
     @State private var showSettings = false
+    @State private var showBuildOptions = false
+    @State private var buildName = "ProstoTok"
+    @State private var buildBundleID = "com.zhiliaoapp.musically"
+    @AppStorage("prostotok.outputAppName") private var outputAppName = "ProstoTok"
+    @AppStorage("prostotok.outputBundleID") private var outputBundleID = "com.zhiliaoapp.musically"
+    @State private var customIconItem: PhotosPickerItem?
+    @State private var customIconData: Data?
+    @State private var useCustomIcon = false
     @State private var downloader: TikTokDownloadDelegate?
+    @State private var releaseAssetDescription: String?
+
+    private var activeDownloadURLString: String {
+        downloadSource == "dropbox" ? dropboxURLString : downloadURLString
+    }
 
     private var validDownloadURL: URL? {
-        guard let url = URL(string: downloadURLString.trimmingCharacters(in: .whitespacesAndNewlines)),
-              url.scheme?.lowercased() == "https",
-              url.host != nil else { return nil }
-        return url
+        guard var components = URLComponents(string: activeDownloadURLString.trimmingCharacters(in: .whitespacesAndNewlines)),
+              components.scheme?.lowercased() == "https",
+              components.host != nil else { return nil }
+        if downloadSource == "dropbox" {
+            var items = components.queryItems ?? []
+            if let index = items.firstIndex(where: { $0.name == "dl" }) {
+                items[index].value = "1"
+            } else {
+                items.append(URLQueryItem(name: "dl", value: "1"))
+            }
+            components.queryItems = items
+        }
+        return components.url
     }
 
     var body: some View {
@@ -49,16 +76,9 @@ private struct InstallerHomeView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
-                        Label("ШАГ 1 · ЗАГРУЗКА TIKTOK ИЗ DROPBOX", systemImage: "arrow.down.circle.fill")
+                        Label("ШАГ 1 · КАТАЛОГ И ЗАГРУЗКА TIKTOK", systemImage: "arrow.down.circle.fill")
                             .font(.headline)
                             .foregroundStyle(ProstoPalette.yellow)
-                        TextField("Ссылка на TikTok IPA (Dropbox)", text: $downloadURLString, axis: .vertical)
-                            .font(.footnote.monospaced())
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.URL)
-                            .padding(12)
-                            .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
                         Button(action: downloadTikTok) {
                             HStack {
                                 if isDownloading { ProgressView().tint(.black) }
@@ -84,6 +104,17 @@ private struct InstallerHomeView: View {
                             }
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
+                        }
+                        if downloader != nil {
+                            Button("Отменить загрузку", action: cancelDownload)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.red)
+                        }
+                        if let releaseAssetDescription {
+                            Text(releaseAssetDescription)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
                         }
                         if let downloadedIPA {
                             Label("TikTok загружен: \(downloadedIPA.lastPathComponent)", systemImage: "checkmark.circle.fill")
@@ -174,7 +205,8 @@ private struct InstallerHomeView: View {
             .background(ProstoPalette.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .onAppear(perform: restoreSavedFiles)
-            .sheet(isPresented: $showSettings) { InstallerCreditsView() }
+            .sheet(isPresented: $showSettings) { InstallerSettingsView() }
+            .sheet(isPresented: $showBuildOptions) { buildOptionsSheet }
             .fileExporter(
                 isPresented: $showExporter,
                 document: exportDocument,
@@ -210,6 +242,13 @@ private struct InstallerHomeView: View {
     }
 
     private func restoreSavedFiles() {
+        // Migrate old builds and retain the newly supplied Dropbox IPA as the default source.
+        if downloadURLString == legacyDropboxURL {
+            downloadURLString = "https://skytok.site/releases.json"
+        }
+        if dropboxURLString.isEmpty {
+            dropboxURLString = "https://www.dropbox.com/scl/fi/0gk80nna0rd7s8xfz1lqp/TikTok.ipa?rlkey=918xh49ueenoliub0ldv6cu39&st=e82m48k2&dl=1"
+        }
         let fm = FileManager.default
         if !downloadedIPAPath.isEmpty, fm.fileExists(atPath: downloadedIPAPath) {
             downloadedIPA = URL(fileURLWithPath: downloadedIPAPath)
@@ -239,8 +278,8 @@ private struct InstallerHomeView: View {
     }
 
     private func bundledModuleURL() -> URL? {
-        let filename = "ProstoTok-mod-bootstrap.zip"
-        if let direct = Bundle.main.url(forResource: "ProstoTok-mod-bootstrap", withExtension: "zip") { return direct }
+        let filename = "ProstoTok-mod.zip"
+        if let direct = Bundle.main.url(forResource: "ProstoTok-mod", withExtension: "zip") { return direct }
         guard let root = Bundle.main.resourceURL else { return nil }
         let candidates = [root.appendingPathComponent(filename), root.appendingPathComponent("build").appendingPathComponent(filename)]
         if let found = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) { return found }
@@ -250,44 +289,175 @@ private struct InstallerHomeView: View {
     }
 
     private func downloadTikTok() {
-        guard let url = validDownloadURL, !isDownloading else { return }
+        guard let sourceURL = validDownloadURL, !isDownloading else { return }
+        if !patchedIPAPath.isEmpty {
+            try? FileManager.default.removeItem(atPath: patchedIPAPath)
+        }
         patchedIPA = nil
         patchedIPAPath = ""
+        downloadedIPA = nil
+        downloadedIPAPath = ""
+        releaseAssetDescription = nil
         downloadProgress = 0
-        downloadMessage = "Подключение к источнику загрузки…"
+        downloadMessage = "Проверка каталога релизов…"
         isDownloading = true
 
-        let destination: URL
-        do {
-            destination = try persistentDirectory("Downloads").appendingPathComponent("TikTok.ipa")
-            try? FileManager.default.removeItem(at: destination)
-        } catch {
-            isDownloading = false
-            downloadMessage = "Не удалось подготовить постоянное хранилище: \(error.localizedDescription)"
-            return
-        }
-        let delegate = TikTokDownloadDelegate(destinationURL: destination)
-        downloader = delegate
-        delegate.onProgress = { fraction in
-            downloadProgress = fraction
-        }
-        delegate.onCompletion = { result in
-            isDownloading = false
-            switch result {
-            case .success(let fileURL):
-                downloadedIPA = fileURL
-                downloadedIPAPath = fileURL.path
-                downloadProgress = 1
-                downloadMessage = "Загрузка завершена и сохранена на устройстве. При следующем запуске повторно скачивать не придётся."
-            case .failure(let error):
-                downloadMessage = "Не удалось скачать TikTok: \(error.localizedDescription)"
+        Task { @MainActor in
+            do {
+                let asset: TikTokReleaseAsset
+                if sourceURL.pathExtension.lowercased() == "ipa" {
+                    // A direct HTTPS IPA link remains supported for private/manual sources.
+                    asset = TikTokReleaseAsset(
+                        version: "прямая ссылка",
+                        downloadURL: sourceURL,
+                        fileName: sourceURL.lastPathComponent,
+                        expectedSHA256: nil,
+                        fileSize: nil
+                    )
+                } else {
+                    asset = try await ReleaseCatalogClient.latestTikTokAsset(from: sourceURL)
+                }
+
+                let sizeText = asset.fileSize.map {
+                    String(format: "%.1f МБ", Double($0) / 1_000_000)
+                } ?? "размер уточняется"
+                releaseAssetDescription = "Найдена версия TikTok \(asset.version) · \(asset.fileName) · \(sizeText)"
+                downloadMessage = asset.expectedSHA256 == nil
+                    ? "Каталог найден. Для прямой ссылки контрольная сумма не предоставлена."
+                    : "Каталог найден. После загрузки будет проверен SHA-256."
+
+                let destination = try persistentDirectory("Downloads").appendingPathComponent("TikTok.ipa")
+                try? FileManager.default.removeItem(at: destination)
+
+                let delegate = TikTokDownloadDelegate(destinationURL: destination)
+                downloader = delegate
+                delegate.onProgress = { fraction in
+                    Task { @MainActor in self.downloadProgress = fraction }
+                }
+                delegate.onCompletion = { result in
+                    switch result {
+                    case .success(let fileURL):
+                        Task {
+                            do {
+                                try await Task.detached(priority: .utility) {
+                                    try asset.verifySHA256(at: fileURL)
+                                }.value
+                                await MainActor.run {
+                                    self.downloadedIPA = fileURL
+                                    self.downloadedIPAPath = fileURL.path
+                                    self.downloadProgress = 1
+                                    self.downloadMessage = asset.expectedSHA256 == nil
+                                        ? "Загрузка завершена. Источник не предоставил SHA-256."
+                                        : "Загрузка завершена, SHA-256 совпадает. Файл сохранён на устройстве."
+                                    self.isDownloading = false
+                                    self.downloader = nil
+                                }
+                            } catch {
+                                try? FileManager.default.removeItem(at: fileURL)
+                                await MainActor.run {
+                                    self.downloadMessage = error.localizedDescription
+                                    self.downloadedIPA = nil
+                                    self.downloadedIPAPath = ""
+                                    self.isDownloading = false
+                                    self.downloader = nil
+                                }
+                            }
+                        }
+                    case .failure(let error):
+                        Task { @MainActor in
+                            self.downloadMessage = "Не удалось скачать TikTok: \(error.localizedDescription)"
+                            self.isDownloading = false
+                            self.downloader = nil
+                        }
+                    }
+                }
+                delegate.start(url: asset.downloadURL)
+            } catch {
+                downloadMessage = "Не удалось получить релиз: \(error.localizedDescription)"
+                isDownloading = false
+                downloader = nil
             }
-            downloader = nil
         }
-        delegate.start(url: url)
+    }
+
+    private func cancelDownload() {
+        downloader?.cancel()
+        downloader = nil
+        isDownloading = false
+        downloadMessage = "Загрузка отменена."
     }
 
     private func startPatching() {
+        guard downloadedIPA != nil, !isPatching else { return }
+        buildName = outputAppName
+        buildBundleID = outputBundleID
+        customIconItem = nil
+        customIconData = nil
+        useCustomIcon = false
+        showBuildOptions = true
+    }
+
+    private var buildOptionsSheet: some View {
+        NavigationStack {
+            Form {
+                Section("Иконка приложения") {
+                    Button {
+                        useCustomIcon = false
+                        customIconItem = nil
+                        customIconData = nil
+                    } label: {
+                        Label("Оригинальная иконка Prosto Tok", systemImage: useCustomIcon ? "circle" : "largecircle.fill.circle")
+                    }
+                    PhotosPicker(selection: $customIconItem, matching: .images) {
+                        Label("Выбрать свою иконку из галереи", systemImage: "photo")
+                    }
+                    if useCustomIcon, let customIconData, let image = UIImage(data: customIconData) {
+                        Image(uiImage: image).resizable().scaledToFit().frame(width: 88, height: 88).clipShape(RoundedRectangle(cornerRadius: 16))
+                    } else if let url = Bundle.main.url(forResource: "ProstoTok-Mod-Icon", withExtension: "png"),
+                              let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
+                        Image(uiImage: image).resizable().scaledToFit().frame(width: 88, height: 88).clipShape(RoundedRectangle(cornerRadius: 16))
+                    }
+                    Text("По умолчанию используется встроенная иконка Prosto Tok. Можно заменить её фотографией.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Название приложения") {
+                    TextField("Название", text: $buildName).textInputAutocapitalization(.never)
+                }
+                Section("Bundle ID") {
+                    TextField("Bundle ID", text: $buildBundleID).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button("Вернуть оригинальный Bundle ID TikTok") { buildBundleID = "com.zhiliaoapp.musically" }
+                    Text("Изменение Bundle ID влияет на подпись и может нарушить работу связанных сервисов.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Параметры сборки")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { showBuildOptions = false } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Собрать") {
+                        outputAppName = buildName
+                        outputBundleID = buildBundleID
+                        showBuildOptions = false
+                        performBuild()
+                    }
+                    .disabled(buildName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .tint(ProstoPalette.yellow)
+                }
+            }
+            .onChange(of: customIconItem) { _, item in
+                guard let item else { return }
+                Task {
+                    let data = try? await item.loadTransferable(type: Data.self)
+                    customIconData = data
+                    useCustomIcon = data != nil
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func performBuild() {
         guard let downloadedIPA, !isPatching else { return }
         guard let moduleZIP = bundledModuleURL() else {
             downloadMessage = "Встроенный модуль не найден в приложении. Сборка установщика настроена неправильно."
@@ -295,6 +465,7 @@ private struct InstallerHomeView: View {
         }
         isPatching = true
         patchedIPA = nil
+        patchedIPAPath = ""
         downloadMessage = "Проверка TikTok и встроенного модуля…"
         let output: URL
         do {
@@ -304,10 +475,19 @@ private struct InstallerHomeView: View {
             downloadMessage = "Не удалось подготовить папку для готовой сборки: \(error.localizedDescription)"
             return
         }
+        let buildAppName = outputAppName
+        let buildBundleID = outputBundleID
+        // Snapshot all SwiftUI state on the main actor before entering the detached worker.
+        let shouldUseCustomIcon = useCustomIcon
+        let chosenCustomIconData = customIconData
+        let bundledIconData = Bundle.main.url(forResource: "ProstoTok-Mod-Icon", withExtension: "png")
+            .flatMap { try? Data(contentsOf: $0) }
+        let selectedIconData = shouldUseCustomIcon ? chosenCustomIconData : bundledIconData
+        let inputIPA = downloadedIPA
         Task {
             do {
-                let report = try await Task.detached(priority: .userInitiated) {
-                    try ProstoIPAPatcher.patch(inputIPA: downloadedIPA, modZIP: moduleZIP, outputIPA: output)
+                let report = try await Task.detached(priority: .userInitiated) { [inputIPA, moduleZIP, output, buildAppName, buildBundleID, selectedIconData] in
+                    try ProstoIPAPatcher.patch(inputIPA: inputIPA, modZIP: moduleZIP, outputIPA: output, appDisplayName: buildAppName, outputBundleIdentifier: buildBundleID, customIconData: selectedIconData)
                 }.value
                 patchedIPA = report.outputURL
                 patchedIPAPath = report.outputURL.path
@@ -326,17 +506,39 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
     private let destinationURL: URL
     private var session: URLSession?
     private var didFinish = false
+    private var redirectTrace: [String] = []
 
     init(destinationURL: URL) {
         self.destinationURL = destinationURL
         super.init()
     }
 
+    // Match SkyTok's Downloader.swift request/session setup: a plain URLRequest,
+    // default URLSession configuration, 60-second request timeout, and no custom headers.
     func start(url: URL) {
         let configuration = URLSessionConfiguration.default
-        configuration.timeoutIntervalForResource = 60 * 60
-        session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
-        session?.downloadTask(with: url).resume()
+        configuration.timeoutIntervalForRequest = 60
+        configuration.waitsForConnectivity = false
+        session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+        var request = URLRequest(url: url)
+        request.cachePolicy = .useProtocolCachePolicy
+        session?.downloadTask(with: request).resume()
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        let from = response.url?.absoluteString ?? "unknown"
+        let to = request.url?.absoluteString ?? "unknown"
+        redirectTrace.append("HTTP \(response.statusCode): \(from) -> \(to)")
+        completionHandler(request)
+    }
+
+    func cancel() {
+        didFinish = true
+        session?.invalidateAndCancel()
+        session = nil
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
@@ -351,21 +553,54 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                     didFinishDownloadingTo location: URL) {
-        guard let response = downloadTask.response as? HTTPURLResponse,
-              (200..<300).contains(response.statusCode) else {
+        guard let response = downloadTask.response as? HTTPURLResponse else {
             didFinish = true
-            onCompletion?(.failure(DownloadError.badHTTPResponse))
+            onCompletion?(.failure(DownloadError.badHTTPResponse("ответ не является HTTP")))
+            return
+        }
+        let finalURL = response.url?.absoluteString ?? "неизвестен"
+        let contentType = (response.value(forHTTPHeaderField: "Content-Type") ?? "не указан").lowercased()
+        let contentLength = response.value(forHTTPHeaderField: "Content-Length") ?? "не указан"
+        let redirects = redirectTrace.isEmpty ? "перенаправлений нет" : redirectTrace.joined(separator: " | ")
+        guard (200..<300).contains(response.statusCode) else {
+            didFinish = true
+            let server = response.value(forHTTPHeaderField: "Server") ?? "не указан"
+            let cfRay = response.value(forHTTPHeaderField: "CF-Ray") ?? "не указан"
+            let cfCache = response.value(forHTTPHeaderField: "CF-Cache-Status") ?? "не указан"
+            let requestID = response.value(forHTTPHeaderField: "X-Request-ID")
+                ?? response.value(forHTTPHeaderField: "X-Correlation-ID")
+                ?? "не указан"
+            let bodyExcerpt: String
+            if let handle = try? FileHandle(forReadingFrom: location) {
+                let data = (try? handle.read(upToCount: 2048)) ?? Data()
+                try? handle.close()
+                bodyExcerpt = String(data: data, encoding: .utf8)?
+                    .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? "не текстовый ответ"
+            } else {
+                bodyExcerpt = "не удалось прочитать тело ответа"
+            }
+            let details = "HTTP \(response.statusCode), тип: \(contentType), сервер: \(server), CF-Ray: \(cfRay), CF-Cache-Status: \(cfCache), Request-ID: \(requestID), конечный URL: \(finalURL), цепочка перенаправлений: \(redirects), ответ сервера: \(bodyExcerpt)"
+            onCompletion?(.failure(DownloadError.badHTTPResponse(details)))
+            return
+        }
+        guard !contentType.contains("text/html"), !contentType.contains("application/json") else {
+            didFinish = true
+            onCompletion?(.failure(DownloadError.badHTTPResponse("вместо IPA сервер вернул \(contentType), URL: \(finalURL)")))
             return
         }
         let destination = destinationURL
         do {
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: location, to: destination)
+            try ProstoIPAPatcher.validateDownloadedIPA(at: destination)
             didFinish = true
             onCompletion?(.success(destination))
         } catch {
+            try? FileManager.default.removeItem(at: destination)
+            let details = "Ответ: HTTP \(response.statusCode), тип: \(contentType), Content-Length: \(contentLength), конечный URL: \(finalURL), цепочка перенаправлений: \(redirects). \(error.localizedDescription)"
             didFinish = true
-            onCompletion?(.failure(error))
+            onCompletion?(.failure(DownloadError.badHTTPResponse(details)))
         }
     }
 
@@ -379,25 +614,39 @@ private final class TikTokDownloadDelegate: NSObject, URLSessionDownloadDelegate
     }
 
     enum DownloadError: LocalizedError {
-        case badHTTPResponse
-        var errorDescription: String? { "Сервер не вернул IPA (HTTP-ответ неуспешен)." }
+        case badHTTPResponse(String)
+        var errorDescription: String? {
+            switch self {
+            case .badHTTPResponse(let details):
+                if details.contains("HTTP 403") {
+                    return "SkyTok отклонил запрос (HTTP 403). Проверь, что VPN включён. Если он уже включён, попробуй другой VPN-сервер или страну и повтори загрузку. Установщик использует системное VPN-подключение iPhone и не обходит ограничения сервера. \(details)"
+                }
+                return "Загрузка не прошла проверку IPA. \(details)"
+            }
+        }
     }
 }
 
 private struct IPAExportDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.data] }
-    let data: Data
+    private let sourceURL: URL?
+    private let data: Data?
 
     init(url: URL) throws {
-        data = try Data(contentsOf: url, options: .mappedIfSafe)
+        sourceURL = url
+        data = nil
     }
 
     init(configuration: ReadConfiguration) throws {
+        sourceURL = nil
         data = configuration.file.regularFileContents ?? Data()
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
+        if let sourceURL {
+            return try FileWrapper(url: sourceURL, options: [])
+        }
+        return FileWrapper(regularFileWithContents: data ?? Data())
     }
 }
 
@@ -407,28 +656,71 @@ private enum ProstoPalette {
     static let yellow = Color(red: 1.0, green: 0.84, blue: 0.0)
 }
 
-private struct InstallerCreditsView: View {
+private struct InstallerSettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("prostotok.downloadSource") private var downloadSource = "dropbox"
+    @AppStorage("prostotok.dropboxDownloadURL") private var dropboxURLString = "https://www.dropbox.com/scl/fi/0gk80nna0rd7s8xfz1lqp/TikTok.ipa?rlkey=918xh49ueenoliub0ldv6cu39&st=e82m48k2&dl=1"
+    @AppStorage("prostotok.tiktokDownloadURL") private var skyTokURLString = "https://skytok.site/releases.json"
+    @AppStorage("prostotok.outputAppName") private var outputAppName = "ProstoTok"
+    @AppStorage("prostotok.outputBundleID") private var outputBundleID = "com.zhiliaoapp.musically"
+    @AppStorage("prostotok.downloadedIPAPath") private var downloadedIPAPath = ""
+    @AppStorage("prostotok.patchedIPAPath") private var patchedIPAPath = ""
+    @State private var showOriginalExporter = false
+    @State private var originalDocument: IPAExportDocument?
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("О проекте").font(.title2.bold()).foregroundStyle(.white)
-                    Text("Prosto Installer — самостоятельный установщик и патчер для iOS.").foregroundStyle(.secondary)
-                    Divider().overlay(.white.opacity(0.12))
-                    Text("Функциональный ориентир").font(.headline).foregroundStyle(ProstoPalette.yellow)
-                    Text("SkyTok — © @nebeesny (небесный).").font(.body.weight(.semibold)).foregroundStyle(.white)
-                    Text("SkyTok изучался как функциональный ориентир. Его исходный код в Prosto Installer и модуль Prosto Tok не включён. Реализация самостоятельная.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    Text("Prosto Tok не является официальной сборкой SkyTok и не создан его автором.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Text("TikTok является продуктом ByteDance. Prosto Tok не связан с ByteDance и не одобрен компанией.")
-                        .font(.footnote).foregroundStyle(.secondary)
+            Form {
+                Section("Источник TikTok") {
+                    Picker("Сервер", selection: $downloadSource) {
+                        Text("Dropbox").tag("dropbox")
+                        Text("SkyTok").tag("skytok")
+                    }
+                    .pickerStyle(.segmented)
+                    Text(downloadSource == "dropbox"
+                         ? "Загрузка IPA напрямую из Dropbox. Ссылка уже настроена."
+                         : "Загрузка последней версии через каталог релизов SkyTok.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(22)
+                Section("Сохранённый оригинальный TikTok") {
+                    if !downloadedIPAPath.isEmpty, FileManager.default.fileExists(atPath: downloadedIPAPath) {
+                        Button("Сохранить оригинальный IPA в Файлы") {
+                            do { originalDocument = try IPAExportDocument(url: URL(fileURLWithPath: downloadedIPAPath)); showOriginalExporter = true }
+                            catch { }
+                        }
+                        Button("Удалить загруженный TikTok", role: .destructive) {
+                            try? FileManager.default.removeItem(atPath: downloadedIPAPath)
+                            downloadedIPAPath = ""
+                        }
+                    } else {
+                        Text("Оригинальный IPA пока не загружен.").foregroundStyle(.secondary)
+                    }
+                }
+                Section("Ссылки источников") {
+                    TextField("Dropbox IPA URL", text: $dropboxURLString)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                    TextField("SkyTok releases.json URL", text: $skyTokURLString)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                }
+                Section("О проекте и авторство") {
+                    Text("Prosto Installer — самостоятельный установщик и патчер для iOS.")
+                    Text("SkyTok — © @nebeesny (небесный).")
+                    Text("SkyTok изучался как функциональный ориентир. Его исходный код в Prosto Installer и модуль Prosto Tok не включён. Реализация самостоятельная.")
+                    Text("Prosto Tok не является официальной сборкой SkyTok и не создан его автором.")
+                    Text("TikTok является продуктом ByteDance. Prosto Tok не связан с ByteDance и не одобрен компанией.")
+                }
+                .foregroundStyle(.secondary)
             }
-            .background(ProstoPalette.background.ignoresSafeArea())
+            .scrollContentBackground(.hidden)
+            .background(ProstoPalette.background)
+            .fileExporter(isPresented: $showOriginalExporter, document: originalDocument, contentType: .data, defaultFilename: "TikTok-original.ipa") { _ in }
+            .navigationTitle("Настройки")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Готово") { dismiss() }.tint(ProstoPalette.yellow)
