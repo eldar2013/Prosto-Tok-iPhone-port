@@ -79,6 +79,42 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Generate Prosto Installer app icon asset
+        run: |
+          python3 -m pip install Pillow
+          mkdir -p InstallerApp/Assets.xcassets/AppIcon.appiconset
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          size = 1024
+          image = Image.new("RGB", (size, size), (9, 9, 9))
+          draw = ImageDraw.Draw(image)
+          draw.rounded_rectangle((76, 76, 948, 948), radius=220, fill=(255, 214, 0))
+          draw.rounded_rectangle((156, 156, 868, 868), radius=170, fill=(18, 18, 18))
+          font_path = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+          font = ImageFont.truetype(font_path, 470)
+          bbox = draw.textbbox((0, 0), "P", font=font, stroke_width=0)
+          x = (size - (bbox[2] - bbox[0])) / 2 - bbox[0]
+          y = (size - (bbox[3] - bbox[1])) / 2 - bbox[1] - 8
+          draw.text((x, y), "P", font=font, fill=(255, 214, 0))
+          image.save("InstallerApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png")
+          PY
+          cat > InstallerApp/Assets.xcassets/AppIcon.appiconset/Contents.json <<'JSON'
+          {
+            "images": [
+              {
+                "filename": "AppIcon.png",
+                "idiom": "universal",
+                "platform": "ios",
+                "size": "1024x1024"
+              }
+            ],
+            "info": {
+              "author": "xcode",
+              "version": 1
+            }
+          }
+          JSON
+
       - name: Generate Xcode project
         run: xcodegen generate
 
