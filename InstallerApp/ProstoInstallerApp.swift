@@ -33,6 +33,8 @@ private struct InstallerHomeView: View {
     @State private var showBuildOptions = false
     @State private var buildName = "ProstoTok"
     @State private var buildBundleID = "com.zhiliaoapp.musically"
+    @AppStorage("prostotok.outputAppName") private var outputAppName = "ProstoTok"
+    @AppStorage("prostotok.outputBundleID") private var outputBundleID = "com.zhiliaoapp.musically"
     @State private var customIconItem: PhotosPickerItem?
     @State private var customIconData: Data?
     @State private var useCustomIcon = false
