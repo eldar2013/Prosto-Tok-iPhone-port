@@ -477,11 +477,17 @@ private struct InstallerHomeView: View {
         }
         let buildAppName = outputAppName
         let buildBundleID = outputBundleID
-        let selectedIconData = useCustomIcon ? customIconData : Bundle.main.url(forResource: "ProstoTok-Mod-Icon", withExtension: "png").flatMap { try? Data(contentsOf: $0) }
+        // Snapshot all SwiftUI state on the main actor before entering the detached worker.
+        let shouldUseCustomIcon = useCustomIcon
+        let chosenCustomIconData = customIconData
+        let bundledIconData = Bundle.main.url(forResource: "ProstoTok-Mod-Icon", withExtension: "png")
+            .flatMap { try? Data(contentsOf: $0) }
+        let selectedIconData = shouldUseCustomIcon ? chosenCustomIconData : bundledIconData
+        let inputIPA = downloadedIPA
         Task {
             do {
-                let report = try await Task.detached(priority: .userInitiated) {
-                    try ProstoIPAPatcher.patch(inputIPA: downloadedIPA, modZIP: moduleZIP, outputIPA: output, appDisplayName: buildAppName, outputBundleIdentifier: buildBundleID, customIconData: selectedIconData)
+                let report = try await Task.detached(priority: .userInitiated) { [inputIPA, moduleZIP, output, buildAppName, buildBundleID, selectedIconData] in
+                    try ProstoIPAPatcher.patch(inputIPA: inputIPA, modZIP: moduleZIP, outputIPA: output, appDisplayName: buildAppName, outputBundleIdentifier: buildBundleID, customIconData: selectedIconData)
                 }.value
                 patchedIPA = report.outputURL
                 patchedIPAPath = report.outputURL.path
