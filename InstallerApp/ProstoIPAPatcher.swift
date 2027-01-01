@@ -1,5 +1,6 @@
 import Foundation
 import ZIPFoundation
+import UIKit
 
 struct ProstoPatchReport: Sendable {
     let bundleIdentifier: String
@@ -10,6 +11,7 @@ struct ProstoPatchReport: Sendable {
 
 enum ProstoPatchError: LocalizedError {
     case invalidArchive(String)
+    case invalidDownloadedIPA(String)
     case unsafeArchivePath(String)
     case symbolicLink(String)
     case appBundleCount(Int)
@@ -26,6 +28,7 @@ enum ProstoPatchError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidArchive(let value): return "Некорректный ZIP/IPA: \(value)"
+        case .invalidDownloadedIPA(let value): return "Скачанный файл не является корректным IPA: \(value)"
         case .unsafeArchivePath(let value): return "Небезопасный путь в архиве: \(value)"
         case .symbolicLink(let value): return "Символические ссылки не поддерживаются: \(value)"
         case .appBundleCount(let count): return "Ожидался один Payload/*.app, найдено: \(count)"
@@ -53,7 +56,40 @@ enum ProstoIPAPatcher {
     private static let headerSize = 32
     private static let dylibCommandSize = 24
 
-    static func patch(inputIPA: URL, modZIP: URL, outputIPA: URL) throws -> ProstoPatchReport {
+    /// Rejects HTML/error pages and truncated or empty archives before enabling the Build button.
+    static func validateDownloadedIPA(at url: URL) throws {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+        guard size >= 1_000_000 else {
+            throw ProstoPatchError.invalidDownloadedIPA("размер \(size) байт, ожидается IPA размером не менее 1 МБ.")
+        }
+
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let header = Array(try handle.read(upToCount: 8) ?? Data())
+        let signature = header.prefix(4).map { String(format: "%02X", $0) }.joined(separator: " ")
+        guard header.count >= 4,
+              header[0] == 0x50, header[1] == 0x4B,
+              [UInt8(0x03), 0x05, 0x07].contains(header[2]) else {
+            throw ProstoPatchError.invalidDownloadedIPA("нет ZIP-сигнатуры PK. Размер: \(size) байт; первые байты: \(signature.isEmpty ? "пусто" : signature). Вероятно, сервер отдал HTML-страницу или другой файл.")
+        }
+
+        guard let archive = Archive(url: url, accessMode: .read) else {
+            throw ProstoPatchError.invalidDownloadedIPA("ZIPFoundation не смог открыть архив. Размер: \(size) байт; сигнатура: \(signature).")
+        }
+        var entries = 0
+        var files = 0
+        for entry in archive {
+            entries += 1
+            if entry.type != .directory { files += 1 }
+        }
+        guard entries > 0, files > 0 else {
+            throw ProstoPatchError.invalidDownloadedIPA("ZIP открыт, но записей: \(entries), файлов: \(files). Размер: \(size) байт; сигнатура: \(signature).")
+        }
+    }
+
+    static func patch(inputIPA: URL, modZIP: URL, outputIPA: URL, appDisplayName: String? = nil, outputBundleIdentifier: String? = nil, customIconData: Data? = nil) throws -> ProstoPatchReport {
+        try validateDownloadedIPA(at: inputIPA)
         let fm = FileManager.default
         guard inputIPA.standardizedFileURL != outputIPA.standardizedFileURL,
               modZIP.standardizedFileURL != outputIPA.standardizedFileURL else {
@@ -154,26 +190,63 @@ enum ProstoIPAPatcher {
             }
         }
 
-        if let additions = manifest["info_plist_additions"] as? [String: Any], !additions.isEmpty {
-            var changed = info
+        var changed = info
+        if let appDisplayName, !appDisplayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let name = String(appDisplayName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+            changed["CFBundleDisplayName"] = name
+            changed["CFBundleName"] = name
+        }
+        let requestedBundleID = outputBundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !requestedBundleID.isEmpty {
+            let valid = requestedBundleID.range(of: "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$", options: .regularExpression) != nil
+            guard valid else { throw ProstoPatchError.invalidManifest("Bundle ID должен быть в формате com.example.app") }
+            changed["CFBundleIdentifier"] = requestedBundleID
+        }
+        if let customIconData {
+            guard let sourceImage = UIImage(data: customIconData), sourceImage.size.width > 0, sourceImage.size.height > 0 else {
+                throw ProstoPatchError.invalidManifest("не удалось прочитать выбранное изображение иконки")
+            }
+            let canvas = CGSize(width: 1024, height: 1024)
+            let renderer = UIGraphicsImageRenderer(size: canvas)
+            let iconImage = renderer.image { context in
+                UIColor.black.setFill()
+                context.fill(CGRect(origin: .zero, size: canvas))
+                let sourceSize = sourceImage.size
+                let scale = max(canvas.width / sourceSize.width, canvas.height / sourceSize.height)
+                let drawSize = CGSize(width: sourceSize.width * scale, height: sourceSize.height * scale)
+                let drawRect = CGRect(x: (canvas.width - drawSize.width) / 2,
+                                      y: (canvas.height - drawSize.height) / 2,
+                                      width: drawSize.width, height: drawSize.height)
+                sourceImage.draw(in: drawRect)
+            }
+            guard let png = iconImage.pngData() else {
+                throw ProstoPatchError.invalidManifest("не удалось преобразовать иконку в PNG")
+            }
+            let iconFileName = "ProstoTokCustomIcon.png"
+            try png.write(to: appURL.appendingPathComponent(iconFileName), options: .atomic)
+            changed["CFBundleIconFiles"] = ["ProstoTokCustomIcon"]
+            changed["CFBundleIcons"] = [
+                "CFBundlePrimaryIcon": [
+                    "CFBundleIconFiles": ["ProstoTokCustomIcon"],
+                    "UIPrerenderedIcon": true
+                ]
+            ]
+            changed.removeValue(forKey: "CFBundleIconName")
+        }
+        if let additions = manifest["info_plist_additions"] as? [String: Any] {
             for (key, value) in additions {
                 guard !["CFBundleIdentifier", "CFBundleExecutable", "CFBundlePackageType"].contains(key) else {
-                    throw ProstoPatchError.invalidManifest("запрещено менять ключ Info.plist: \(key)")
+                    throw ProstoPatchError.invalidManifest("запрещено менять ключ Info.plist: " + key)
                 }
                 changed[key] = value
             }
-            if let schemes = manifest["url_schemes"] as? [String], !schemes.isEmpty {
-                var urlTypes = changed["CFBundleURLTypes"] as? [[String: Any]] ?? []
-                urlTypes.append(["CFBundleURLSchemes": schemes])
-                changed["CFBundleURLTypes"] = urlTypes
-            }
-            let plist = try PropertyListSerialization.data(fromPropertyList: changed, format: .xml, options: 0)
-            try plist.write(to: infoURL, options: .atomic)
-        } else if let schemes = manifest["url_schemes"] as? [String], !schemes.isEmpty {
-            var changed = info
+        }
+        if let schemes = manifest["url_schemes"] as? [String], !schemes.isEmpty {
             var urlTypes = changed["CFBundleURLTypes"] as? [[String: Any]] ?? []
             urlTypes.append(["CFBundleURLSchemes": schemes])
             changed["CFBundleURLTypes"] = urlTypes
+        }
+        if changed as NSDictionary != info as NSDictionary {
             let plist = try PropertyListSerialization.data(fromPropertyList: changed, format: .xml, options: 0)
             try plist.write(to: infoURL, options: .atomic)
         }
@@ -186,7 +259,7 @@ enum ProstoIPAPatcher {
         if fm.fileExists(atPath: outputIPA.path) { try fm.removeItem(at: outputIPA) }
         try fm.copyItem(at: outputURL, to: outputIPA)
 
-        return ProstoPatchReport(bundleIdentifier: actualBundle, tiktokVersion: version,
+        return ProstoPatchReport(bundleIdentifier: changed["CFBundleIdentifier"] as? String ?? actualBundle, tiktokVersion: version,
                                  outputURL: outputIPA, outputBytes: size)
     }
 

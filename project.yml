@@ -42,6 +42,8 @@ targets:
       - path: InstallerApp
       - path: InstallerResources/ProstoTok-mod-bootstrap.zip
         buildPhase: resources
+      - path: InstallerResources/ProstoTok-Mod-Icon.png
+        buildPhase: resources
     dependencies:
       - package: ZIPFoundation
         product: ZIPFoundation
@@ -53,5 +55,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Prosto Installer
+        INFOPLIST_KEY_CFBundleIconName: AppIcon
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
