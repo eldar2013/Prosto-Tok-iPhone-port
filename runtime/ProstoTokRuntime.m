@@ -185,8 +185,14 @@ static id PTValue(id obj, NSString *key) {
     if (!obj || !key.length) return nil;
     @try { return [obj valueForKey:key]; } @catch (__unused NSException *e) { return nil; }
 }
-static BOOL PTBoolValue(id obj, NSString *key) { return [PTValue(obj, key) boolValue]; }
-static NSInteger PTIntValue(id obj, NSString *key) { return [PTValue(obj, key) integerValue]; }
+static BOOL PTBoolValue(id obj, NSString *key) {
+    id v = PTValue(obj, key);
+    return [v respondsToSelector:@selector(boolValue)] ? [v boolValue] : NO;
+}
+static NSInteger PTIntValue(id obj, NSString *key) {
+    id v = PTValue(obj, key);
+    return [v respondsToSelector:@selector(integerValue)] ? [v integerValue] : 0;
+}
 
 static NSSet<NSString *> *PTTokenSet(NSString *text, BOOL lowercase) {
     NSMutableSet *set = [NSMutableSet set];
