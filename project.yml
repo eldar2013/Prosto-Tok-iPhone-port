@@ -42,6 +42,8 @@ targets:
       - path: InstallerApp
       - path: InstallerResources/ProstoTok-mod-bootstrap.zip
         buildPhase: resources
+      - path: InstallerResources/ProstoTok-Mod-Icon.png
+        buildPhase: resources
     dependencies:
       - package: ZIPFoundation
         product: ZIPFoundation
