@@ -39,17 +39,14 @@ jobs:
         run: |
           mkdir -p build/mod
           cp build/runtime/ProstoTok.dylib build/mod/ProstoTok.dylib
-          cat > build/mod/mod.json <<'JSON'
-          {
-            "schema_version": 1,
-            "bundle_id": "com.zhiliaoapp.musically",
-            "tiktok_versions": ["47.4.0"],
-            "dylib": "ProstoTok.dylib",
-            "frameworks": [],
-            "url_schemes": [],
-            "info_plist_additions": {}
-          }
-          JSON
+          cp mod.json build/mod/mod.json
+          python3 - <<'PY'
+          import json
+          with open("build/mod/mod.json", encoding="utf-8") as f:
+              manifest = json.load(f)
+          assert "48.2.0" in manifest.get("tiktok_versions", []), manifest
+          assert manifest.get("dylib") == "ProstoTok.dylib", manifest
+          PY
           (cd build/mod && /usr/bin/zip -qr ../ProstoTok-mod.zip .)
 
       - name: Stage Prosto Tok module for Xcode resources
