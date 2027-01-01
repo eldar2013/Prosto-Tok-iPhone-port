@@ -16,7 +16,7 @@ The iOS repo currently contains:
 - A real Objective-C runtime (`runtime/ProstoTokRuntime.m`) targeting TikTok 48.2.0: guarded feed hooks, local region profile (locale/time zone/carrier metadata), avatar masks and rotation, weather overlay, persistent settings, JSON backup/import, local diagnostics, and the floating PT menu.
 - A maintainer-only build script at `tools/build_unsigned_ipa.sh` for generating one unsigned IPA from a compatible TikTok IPA and a module ZIP.
 
-No finished Prosto Tok IPA has been tested on a physical iPhone. The runtime is built for TikTok 48.2.0 (482034), but every hook is optional and must be confirmed in the diagnostics page on a device. No compatibility claim is made for iOS 27.2.1 or any other device/OS combination.
+No finished Prosto Tok-modified TikTok IPA has been tested on a physical iPhone. The runtime is built for TikTok 48.2.0 (482034); GitHub Actions run `#199` (`53194057946`) built the runtime, module ZIP and installer and passed the test suites. Every hook is still optional and must be confirmed in the diagnostics page on a device. No compatibility claim is made for iOS 27.2.1 or any other device/OS combination.
 
 See [docs/RELEASES.md](docs/RELEASES.md) for the single-maintainer build model, release policy, and release gates.
 

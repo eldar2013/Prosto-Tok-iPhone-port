@@ -10,7 +10,7 @@ Build locally on macOS with Xcode command-line tools:
 tools/build_runtime.sh
 ```
 
-The output is `build/runtime/ProstoTok.dylib`. GitHub Actions builds the same target and uploads it as the `prostotok-runtime` artifact, together with the module ZIP.
+The output is `build/runtime/ProstoTok.dylib`. GitHub Actions builds the same target and uploads it as the `prostotok-runtime` artifact, together with the module ZIP. Run `#199` (`53194057946`, commit `929c5d6`) passed the runtime build, module packaging, installer build, 10 Python tests and 6 Swift tests.
 
 The next gate is a real signed launch on the target iPhone:
 - both binaries contain a compatible arm64 slice;

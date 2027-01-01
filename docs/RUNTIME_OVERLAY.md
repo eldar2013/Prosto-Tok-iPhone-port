@@ -14,4 +14,4 @@ The native offline-download count sheet and a saved-comment library are not conn
 
 Build on macOS with Xcode command-line tools using `tools/build_runtime.sh`. The output is an unsigned arm64 dynamic library. The host IPA must be signed locally. A successful build does not prove that iOS loads the library or that TikTok remains stable. Test with a non-production account/device and retain crash logs.
 
-The CI module manifest targets TikTok 48.2.0. The supplied 48.2.0 IPA was checked statically: arm64, 4257 ZIP entries, no existing mod dylib in the checked framework/load-command inventory. Device launch, feed stability, every feature and restart persistence are still unverified.
+The CI module manifest targets TikTok 48.2.0. The supplied 48.2.0 IPA was checked statically: arm64, 4257 ZIP entries, no existing mod dylib in the checked framework/load-command inventory. GitHub Actions run `#199` (`53194057946`, commit `929c5d6`) built the runtime, module ZIP, installer and passed the test suites. Device launch, feed stability, every feature and restart persistence are still unverified.

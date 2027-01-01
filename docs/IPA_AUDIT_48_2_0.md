@@ -70,7 +70,16 @@ A transparent `CAEmitterLayer` overlay implements snow, blizzard and rain with a
 
 ## Build and test status
 
-- The runtime source is now a real Objective-C feature runtime, not the previous bootstrap-only overlay.
-- The build script and CI manifest target TikTok 48.2.0.
-- **Not verified in this session:** compilation on the remote Mac failed to connect, and no signed IPA was launched on a physical iPhone. Therefore compatibility is **static-audit complete, runtime-unverified**. No claim is made that every hook fires on 48.2.0 until the diagnostics page is checked on a device and each feature is exercised.
+- GitHub Actions run `#199` (`53194057946`) passed on commit `929c5d6`:
+  - runtime dylib built successfully;
+  - module ZIP contains `mod.json` and `ProstoTok.dylib`;
+  - Prosto Installer built for simulator and physical iPhone;
+  - Python patcher tests: 10 passed;
+  - Swift package tests: 6 passed.
+- Artifacts:
+  - `prostotok-runtime`: 59.2 KB, SHA-256 `c1c0057c3019a644d49f9130bd100cd8b2b3bbc886b8c9f6e7be29f4527a424d`
+  - `prostotok-mod`: 56.8 KB, SHA-256 `1eccca11a7926ec92bfe13962edf409a82907aa13b696e5975a7b2175f1e4b5a`
+  - `prostotok-installer-unsigned-ipa`: 314 KB, SHA-256 `d3d565f3e0b5057b5bc819ffec55b4de9625647d7eb6c1fbc91dc0265babccae`
+- **Not verified:** a signed IPA was not installed on a physical iPhone; TikTok 48.2.0 launch, feed stability, individual hooks and restart persistence were not tested. Compatibility is **static-build complete, runtime-unverified**.
+
 

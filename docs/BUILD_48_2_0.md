@@ -65,4 +65,18 @@ A `MISS` line means the corresponding class or selector was not found in the run
 
 ## Current verification status
 
-The 48.2.0 IPA was checked statically: arm64, 4257 ZIP entries, no existing mod dylib in the checked framework/load-command inventory. The runtime source and build pipeline were updated, but the remote Mac build did not run and no signed IPA was launched on a device. Treat compatibility as **runtime-unverified** until the diagnostics page and feature tests pass.
+GitHub Actions run `#199` (`53194057946`, commit `929c5d6`) passed:
+- runtime dylib built;
+- module ZIP contains `mod.json` and `ProstoTok.dylib`;
+- Prosto Installer built for simulator and physical iPhone;
+- Python patcher tests: 10 passed;
+- Swift package tests: 6 passed.
+
+Artifacts are on the run page:
+
+- `prostotok-runtime` — `runtime` artifact, SHA-256 `c1c0057c3019a644d49f9130bd100cd8b2b3bbc886b8c9f6e7be29f4527a424d`
+- `prostotok-mod` — module ZIP, SHA-256 `1eccca11a7926ec92bfe13962edf409a82907aa13b696e5975a7b2175f1e4b5a`
+- `prostotok-installer-unsigned-ipa` — unsigned installer IPA, SHA-256 `d3d565f3e0b5057b5bc819ffec55b4de9625647d7eb6c1fbc91dc0265babccae`
+
+The 48.2.0 IPA was checked statically: arm64, 4257 ZIP entries, no existing mod dylib in the checked framework/load-command inventory. No signed IPA was launched on a device, so compatibility remains **runtime-unverified** until the diagnostics page and feature tests pass.
+
