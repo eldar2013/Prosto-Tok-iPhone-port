@@ -50,6 +50,10 @@ It does **not** rewrite network request parameters, account region, IP address, 
 
 `UIImageView -layoutSubviews` and `-didMoveToWindow` are wrapped; only image views whose class or ancestor name contains `avatar`, `userhead`, `headimage`, `profileimage`, or `useravatar` are touched. The shape is applied as a `CAShapeLayer` mask; rotation is a `CABasicAnimation`. Original masks/corner radii are restored when the feature is disabled.
 
+### Settings entry (new in 0.3.0)
+
+Static class-name scan of `MusicallyCore` (48.2.0) found TikTok's settings implementation: `TTKSettingsViewController` (a collection-view controller with `setupCollectionView`, `collectionView:didSelectItemAtIndexPath:`, `viewDidAppear:`), `TTKSettingsViewModel`, `TTKSettingsBaseCellPlugin`, `TTKSettingsSectionRegister`, `TTKSettingsRegisterHolder` and many `TTKSettings…CellPlugin` classes. The runtime now swizzles `-[TTKSettingsViewController viewDidAppear:]` and `-[TTKSettingsViewController viewDidLayoutSubviews]` to insert a «Настройки Prosto Tok» row at the top of the settings collection view and open the graphite/yellow menu modally. The old floating PT window and its `UIImageView -layoutSubviews` / `-didMoveToWindow` swizzles were removed to avoid touch interception and main-thread stalls.
+
 ### Weather / fun
 
 A transparent `CAEmitterLayer` overlay implements snow, blizzard and rain with adjustable speed. It does not modify TikTok media or account state.

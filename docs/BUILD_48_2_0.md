@@ -55,9 +55,9 @@ Sign the unsigned IPA with your own sideloading tool, then install it on your iP
 ## First-run verification
 
 1. Launch TikTok and confirm it reaches the feed without crashing.
-2. Open the yellow **PT** button and go to **Дополнительно → Диагностика и журнал**.
-3. Check which hooks are marked `OK` and which are `MISS`.
-4. Test one feed switch at a time, then scroll the feed.
+2. Open **Settings and privacy** → **Настройки Prosto Tok** (a row added at the top of TikTok's settings list; the old floating PT button is removed).
+3. Inside the menu open **О проекте → Диагностика и журнал** and check which hooks are marked `OK` and which are `MISS`.
+4. Test one feed switch at a time, then scroll the feed and pause a video to confirm TikTok does not freeze.
 5. Test region, avatar shape/rotation, weather, export/import, and a full app restart.
 6. Record any crash log and the diagnostics text.
 
