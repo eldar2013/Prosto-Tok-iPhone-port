@@ -37,28 +37,83 @@ static UIColor *PTMuted(void) {
 }
 
 static NSUserDefaults *PTDefaults(void) {
-    return [[NSUserDefaults alloc] initWithSuiteName:PTDefaultsSuite] ?: NSUserDefaults.standardUserDefaults;
+    static NSUserDefaults *defaults;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        defaults = [[NSUserDefaults alloc] initWithSuiteName:PTDefaultsSuite] ?: NSUserDefaults.standardUserDefaults;
+    });
+    return defaults;
 }
-static BOOL PTBool(NSString *key) { return [PTDefaults() boolForKey:key]; }
+
+// Cached snapshot of settings. Reading NSUserDefaults (or allocating a new
+// suite object) inside hot hooks such as feed setters or image-view layout was
+// a major source of main-thread stalls. Every mutation refreshes this cache.
+typedef struct {
+    BOOL hideAds, hideLive, hidePhotos, hideVideos;
+    NSInteger maxAgeHours;
+    NSString *authors, *cards, *myUID;
+    BOOL feedAny;
+    BOOL regionEnabled, regionActive;
+    NSInteger regionIndex;
+    NSInteger avatarShape;
+    BOOL avatarRotate;
+    NSInteger avatarSpeed;
+    BOOL avatarNeedsWork;
+    BOOL snow, blizzard, rain;
+    NSInteger snowSpeed, rainSpeed;
+} PTSettingsSnapshot;
+
+static PTSettingsSnapshot gS;
+static NSString *gPTLanguageCode;
+
+static void PTReloadSettings(void) {
+    NSUserDefaults *d = PTDefaults();
+    gS.hideAds = [d boolForKey:@"feed.hideAds"];
+    gS.hideLive = [d boolForKey:@"feed.hideLive"];
+    gS.hidePhotos = [d boolForKey:@"feed.hidePhotos"];
+    gS.hideVideos = [d boolForKey:@"feed.hideVideos"];
+    gS.maxAgeHours = [d integerForKey:@"feed.maxAgeHours"];
+    if (gS.maxAgeHours < 0) gS.maxAgeHours = 0;
+    if (gS.maxAgeHours > 168) gS.maxAgeHours = 168;
+    gS.authors = [d stringForKey:@"feed.authors"] ?: @"";
+    gS.cards = [d stringForKey:@"feed.cards"] ?: @"";
+    gS.myUID = [d stringForKey:@"feed.myUID"] ?: @"";
+    gS.feedAny = gS.hideAds || gS.hideLive || gS.hidePhotos || gS.hideVideos ||
+                 gS.maxAgeHours > 0 || gS.authors.length > 0 || gS.cards.length > 0;
+
+    gS.regionEnabled = [d boolForKey:@"region.enabled"];
+    NSInteger ri = [d integerForKey:@"region.index"];
+    gS.regionIndex = ri < 0 ? 0 : (ri > 11 ? 11 : ri);
+    gS.regionActive = gS.regionEnabled && gS.regionIndex > 0;
+
+    NSInteger shape = [d integerForKey:@"avatar.shape"];
+    gS.avatarShape = shape < 0 ? 0 : (shape > 4 ? 4 : shape);
+    gS.avatarRotate = [d boolForKey:@"avatar.rotate"];
+    NSInteger speed = [d integerForKey:@"avatar.speed"];
+    gS.avatarSpeed = speed < 0 ? 0 : (speed > 3 ? 3 : speed);
+    gS.avatarNeedsWork = gS.avatarShape > 0 || gS.avatarRotate;
+
+    gS.snow = [d boolForKey:@"fun.snow"];
+    gS.blizzard = [d boolForKey:@"fun.blizzard"];
+    gS.rain = [d boolForKey:@"fun.rain"];
+    NSInteger ss = [d integerForKey:@"fun.snowSpeed"];
+    NSInteger rs = [d integerForKey:@"fun.rainSpeed"];
+    gS.snowSpeed = (ss < 1 || ss > 10) ? 5 : ss;
+    gS.rainSpeed = (rs < 1 || rs > 10) ? 5 : rs;
+}
+
 static void PTSetBool(NSString *key, BOOL value) {
-    NSUserDefaults *d = PTDefaults();
-    [d setBool:value forKey:key];
-    [d synchronize];
+    [PTDefaults() setBool:value forKey:key];
+    PTReloadSettings();
 }
-static NSInteger PTInteger(NSString *key) { return [PTDefaults() integerForKey:key]; }
 static void PTSetInteger(NSString *key, NSInteger value) {
-    NSUserDefaults *d = PTDefaults();
-    [d setInteger:value forKey:key];
-    [d synchronize];
-}
-static NSString *PTString(NSString *key) {
-    id v = [PTDefaults() objectForKey:key];
-    return [v isKindOfClass:NSString.class] ? v : @"";
+    [PTDefaults() setInteger:value forKey:key];
+    PTReloadSettings();
 }
 static void PTSetString(NSString *key, NSString *value) {
     NSUserDefaults *d = PTDefaults();
     if (value.length) [d setObject:value forKey:key]; else [d removeObjectForKey:key];
-    [d synchronize];
+    PTReloadSettings();
 }
 
 // ---------------------------------------------------------------------------
@@ -242,32 +297,37 @@ static NSSet<NSString *> *PTAuthorTokens(id obj) {
     return set;
 }
 static BOOL PTIsMine(id obj) {
-    NSString *uid = PTString(@"feed.myUID");
+    NSString *uid = gS.myUID;
     if (!uid.length) return NO;
     return [PTAuthorTokens(obj) containsObject:uid.lowercaseString];
 }
 static BOOL PTShouldHideFeedItem(id obj) {
+    if (!gS.feedAny) return NO;
     NSString *cn = NSStringFromClass(object_getClass(obj));
     if (![cn isEqualToString:@"AWEAwemeModel"] && ![cn containsString:@"Aweme"]) return NO;
-    if (PTBool(@"feed.hideAds") && PTIsAd(obj)) return YES;
+    if (gS.hideAds && PTIsAd(obj)) return YES;
     if (PTIsMine(obj)) return NO;
-    if (PTBool(@"feed.hideLive") && PTIsLive(obj)) return YES;
+    if (gS.hideLive && PTIsLive(obj)) return YES;
     if (PTIsLive(obj)) return NO;
-    if (PTBool(@"feed.hidePhotos") && PTIsPhoto(obj)) return YES;
-    if (PTBool(@"feed.hideVideos") && PTIsVideo(obj)) return YES;
+    if (gS.hidePhotos && PTIsPhoto(obj)) return YES;
+    if (gS.hideVideos && PTIsVideo(obj)) return YES;
 
-    NSSet *blockedAuthors = PTTokenSet(PTString(@"feed.authors"), YES);
-    if (blockedAuthors.count) {
-        for (NSString *t in PTAuthorTokens(obj)) if ([blockedAuthors containsObject:t]) return YES;
-    }
-    NSSet *blockedCards = PTTokenSet(PTString(@"feed.cards"), NO);
-    if (blockedCards.count) {
-        for (NSString *k in @[@"recommendCardType", @"cardType", @"componentType"]) {
-            id v = PTValue(obj, k);
-            if ([v respondsToSelector:@selector(stringValue)] && [blockedCards containsObject:[v stringValue]]) return YES;
+    if (gS.authors.length) {
+        NSSet *blockedAuthors = PTTokenSet(gS.authors, YES);
+        if (blockedAuthors.count) {
+            for (NSString *t in PTAuthorTokens(obj)) if ([blockedAuthors containsObject:t]) return YES;
         }
     }
-    NSInteger maxHours = PTInteger(@"feed.maxAgeHours");
+    if (gS.cards.length) {
+        NSSet *blockedCards = PTTokenSet(gS.cards, NO);
+        if (blockedCards.count) {
+            for (NSString *k in @[@"recommendCardType", @"cardType", @"componentType"]) {
+                id v = PTValue(obj, k);
+                if ([v respondsToSelector:@selector(stringValue)] && [blockedCards containsObject:[v stringValue]]) return YES;
+            }
+        }
+    }
+    NSInteger maxHours = gS.maxAgeHours;
     if (maxHours > 0 && !PTIsLive(obj)) {
         id raw = PTValue(obj, @"createTime") ?: PTValue(obj, @"create_time");
         double created = [raw respondsToSelector:@selector(doubleValue)] ? [raw doubleValue] : 0;
@@ -281,6 +341,7 @@ static BOOL PTShouldHideFeedItem(id obj) {
 }
 
 static NSArray *PTFilterFeed(NSArray *list) {
+    if (!gS.feedAny) return list;
     if (![list isKindOfClass:NSArray.class] || list.count == 0) return list;
     NSMutableArray *kept = [NSMutableArray arrayWithCapacity:list.count];
     NSUInteger removed = 0;
@@ -341,7 +402,7 @@ static NSString *PTFlag(NSString *code) {
     return [NSString stringWithCharacters:chars length:4];
 }
 static NSInteger PTRegionIndex(void) {
-    NSInteger i = PTInteger(@"region.index");
+    NSInteger i = gS.regionIndex;
     NSArray *regions = PTRegionTable();
     NSInteger max = (NSInteger)regions.count - 1;
     return i < 0 ? 0 : (i > max ? max : i);
@@ -350,22 +411,34 @@ static NSDictionary *PTRegionInfo(void) {
     NSArray *regions = PTRegionTable();
     return regions[(NSUInteger)PTRegionIndex()];
 }
-static BOOL PTRegionActive(void) { return PTBool(@"region.enabled") && PTRegionIndex() > 0; }
+static BOOL PTRegionActive(void) { return gS.regionActive; }
 static NSString *PTRegionDisplayName(void) {
     NSDictionary *r = PTRegionInfo();
     NSString *code = r[@"code"];
     return code.length ? [NSString stringWithFormat:@"%@ %@", PTFlag(code), r[@"name"]] : @"Авто";
 }
-static NSLocale *PTRegionLocale(void) {
-    NSDictionary *region = PTRegionInfo();
-    NSString *code = region[@"code"];
-    NSArray *preferred = [NSUserDefaults.standardUserDefaults objectForKey:@"AppleLanguages"];
-    NSString *lang = [preferred isKindOfClass:NSArray.class] ? preferred.firstObject : nil;
+static NSString *PTLanguageCode(void) {
+    if (gPTLanguageCode.length) return gPTLanguageCode;
+    NSString *lang = nil;
+    NSArray *locales = [NSLocale preferredLanguages];
+    if ([locales isKindOfClass:NSArray.class]) lang = locales.firstObject;
     if (![lang isKindOfClass:NSString.class] || !lang.length) lang = @"en";
     NSRange cut = [lang rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"-_"]];
     if (cut.location != NSNotFound) lang = [lang substringToIndex:cut.location];
     if (!lang.length) lang = @"en";
-    return [[NSLocale alloc] initWithLocaleIdentifier:[NSString stringWithFormat:@"%@_%@", lang, code]];
+    gPTLanguageCode = [lang copy];
+    return gPTLanguageCode;
+}
+static NSLocale *PTRegionLocale(void) {
+    static NSLocale *cached;
+    static NSInteger cachedIndex = -1;
+    NSInteger index = PTRegionIndex();
+    if (cached && cachedIndex == index) return cached;
+    NSDictionary *region = PTRegionInfo();
+    NSString *code = region[@"code"];
+    cached = [[NSLocale alloc] initWithLocaleIdentifier:[NSString stringWithFormat:@"%@_%@", PTLanguageCode(), code]];
+    cachedIndex = index;
+    return cached;
 }
 
 static IMP gOrigLocaleCurrent;
@@ -376,42 +449,117 @@ static IMP gOrigCarrierMCC;
 static IMP gOrigCarrierMNC;
 static IMP gOrigCarrierISO;
 static IMP gOrigCarrierName;
+static _Thread_local int gPTHookDepth;
 
 static id PTLocaleCurrent(id self, SEL _cmd) {
-    if (PTRegionActive()) return PTRegionLocale();
-    return gOrigLocaleCurrent ? ((id (*)(id, SEL))gOrigLocaleCurrent)(self, _cmd) : nil;
+    if (gPTHookDepth == 0 && PTRegionActive()) {
+        gPTHookDepth++;
+        id value = PTRegionLocale();
+        gPTHookDepth--;
+        return value;
+    }
+    gPTHookDepth++;
+    id value = gOrigLocaleCurrent ? ((id (*)(id, SEL))gOrigLocaleCurrent)(self, _cmd) : nil;
+    gPTHookDepth--;
+    return value;
 }
 static id PTLocaleAuto(id self, SEL _cmd) {
-    if (PTRegionActive()) return PTRegionLocale();
-    return gOrigLocaleAuto ? ((id (*)(id, SEL))gOrigLocaleAuto)(self, _cmd) : nil;
+    if (gPTHookDepth == 0 && PTRegionActive()) {
+        gPTHookDepth++;
+        id value = PTRegionLocale();
+        gPTHookDepth--;
+        return value;
+    }
+    gPTHookDepth++;
+    id value = gOrigLocaleAuto ? ((id (*)(id, SEL))gOrigLocaleAuto)(self, _cmd) : nil;
+    gPTHookDepth--;
+    return value;
 }
 static NSTimeZone *PTRegionTimeZone(void) {
+    static NSTimeZone *cached;
+    static NSInteger cachedIndex = -1;
+    NSInteger index = PTRegionIndex();
+    if (cached && cachedIndex == index) return cached;
     NSDictionary *region = PTRegionInfo();
-    return [NSTimeZone timeZoneWithName:region[@"tz"]] ?: [NSTimeZone timeZoneWithName:@"America/New_York"];
+    cached = [NSTimeZone timeZoneWithName:region[@"tz"]] ?: [NSTimeZone timeZoneWithName:@"America/New_York"];
+    cachedIndex = index;
+    return cached;
 }
 static NSTimeZone *PTTimeZoneSystem(id self, SEL _cmd) {
-    if (PTRegionActive()) return PTRegionTimeZone();
-    return gOrigSystemTZ ? ((NSTimeZone *(*)(id, SEL))gOrigSystemTZ)(self, _cmd) : nil;
+    if (gPTHookDepth == 0 && PTRegionActive()) {
+        gPTHookDepth++;
+        NSTimeZone *zone = PTRegionTimeZone();
+        gPTHookDepth--;
+        return zone;
+    }
+    gPTHookDepth++;
+    NSTimeZone *zone = gOrigSystemTZ ? ((NSTimeZone *(*)(id, SEL))gOrigSystemTZ)(self, _cmd) : nil;
+    gPTHookDepth--;
+    return zone;
 }
 static NSTimeZone *PTTimeZoneLocal(id self, SEL _cmd) {
-    if (PTRegionActive()) return PTRegionTimeZone();
-    return gOrigLocalTZ ? ((NSTimeZone *(*)(id, SEL))gOrigLocalTZ)(self, _cmd) : nil;
+    if (gPTHookDepth == 0 && PTRegionActive()) {
+        gPTHookDepth++;
+        NSTimeZone *zone = PTRegionTimeZone();
+        gPTHookDepth--;
+        return zone;
+    }
+    gPTHookDepth++;
+    NSTimeZone *zone = gOrigLocalTZ ? ((NSTimeZone *(*)(id, SEL))gOrigLocalTZ)(self, _cmd) : nil;
+    gPTHookDepth--;
+    return zone;
 }
 static NSString *PTCarrierMCC(id self, SEL _cmd) {
-    if (PTRegionActive()) { NSDictionary *region = PTRegionInfo(); return region[@"mcc"]; }
-    return gOrigCarrierMCC ? ((NSString *(*)(id, SEL))gOrigCarrierMCC)(self, _cmd) : nil;
+    if (gPTHookDepth == 0 && PTRegionActive()) {
+        gPTHookDepth++;
+        NSDictionary *region = PTRegionInfo();
+        NSString *value = region[@"mcc"];
+        gPTHookDepth--;
+        return value;
+    }
+    gPTHookDepth++;
+    NSString *value = gOrigCarrierMCC ? ((NSString *(*)(id, SEL))gOrigCarrierMCC)(self, _cmd) : nil;
+    gPTHookDepth--;
+    return value;
 }
 static NSString *PTCarrierMNC(id self, SEL _cmd) {
-    if (PTRegionActive()) { NSDictionary *region = PTRegionInfo(); return region[@"mnc"]; }
-    return gOrigCarrierMNC ? ((NSString *(*)(id, SEL))gOrigCarrierMNC)(self, _cmd) : nil;
+    if (gPTHookDepth == 0 && PTRegionActive()) {
+        gPTHookDepth++;
+        NSDictionary *region = PTRegionInfo();
+        NSString *value = region[@"mnc"];
+        gPTHookDepth--;
+        return value;
+    }
+    gPTHookDepth++;
+    NSString *value = gOrigCarrierMNC ? ((NSString *(*)(id, SEL))gOrigCarrierMNC)(self, _cmd) : nil;
+    gPTHookDepth--;
+    return value;
 }
 static NSString *PTCarrierISO(id self, SEL _cmd) {
-    if (PTRegionActive()) { NSDictionary *region = PTRegionInfo(); return [region[@"code"] lowercaseString]; }
-    return gOrigCarrierISO ? ((NSString *(*)(id, SEL))gOrigCarrierISO)(self, _cmd) : nil;
+    if (gPTHookDepth == 0 && PTRegionActive()) {
+        gPTHookDepth++;
+        NSDictionary *region = PTRegionInfo();
+        NSString *value = [region[@"code"] lowercaseString];
+        gPTHookDepth--;
+        return value;
+    }
+    gPTHookDepth++;
+    NSString *value = gOrigCarrierISO ? ((NSString *(*)(id, SEL))gOrigCarrierISO)(self, _cmd) : nil;
+    gPTHookDepth--;
+    return value;
 }
 static NSString *PTCarrierName(id self, SEL _cmd) {
-    if (PTRegionActive()) { NSDictionary *region = PTRegionInfo(); return region[@"name"]; }
-    return gOrigCarrierName ? ((NSString *(*)(id, SEL))gOrigCarrierName)(self, _cmd) : nil;
+    if (gPTHookDepth == 0 && PTRegionActive()) {
+        gPTHookDepth++;
+        NSDictionary *region = PTRegionInfo();
+        NSString *value = region[@"name"];
+        gPTHookDepth--;
+        return value;
+    }
+    gPTHookDepth++;
+    NSString *value = gOrigCarrierName ? ((NSString *(*)(id, SEL))gOrigCarrierName)(self, _cmd) : nil;
+    gPTHookDepth--;
+    return value;
 }
 
 // ---------------------------------------------------------------------------
@@ -421,20 +569,14 @@ static NSString *PTCarrierName(id self, SEL _cmd) {
 static NSArray<NSString *> *PTAvatarShapeNames(void) {
     return @[@"Круг", @"Квадрат", @"Клевер", @"Солнце", @"Печенье"];
 }
-static NSInteger PTAvatarShapeIndex(void) {
-    NSInteger i = PTInteger(@"avatar.shape");
-    return i < 0 ? 0 : (i > 4 ? 4 : i);
-}
+static NSInteger PTAvatarShapeIndex(void) { return gS.avatarShape; }
 static NSArray<NSNumber *> *PTAvatarSpeeds(void) { return @[@1.0, @1.25, @1.75, @2.0]; }
-static NSInteger PTAvatarSpeedIndex(void) {
-    NSInteger i = PTInteger(@"avatar.speed");
-    return i < 0 ? 0 : (i > 3 ? 3 : i);
-}
+static NSInteger PTAvatarSpeedIndex(void) { return gS.avatarSpeed; }
 static CGFloat PTAvatarSpeed(void) {
     NSArray<NSNumber *> *speeds = PTAvatarSpeeds();
     return [speeds[(NSUInteger)PTAvatarSpeedIndex()] doubleValue];
 }
-static BOOL PTAvatarNeedsWork(void) { return PTAvatarShapeIndex() > 0 || PTBool(@"avatar.rotate"); }
+static BOOL PTAvatarNeedsWork(void) { return gS.avatarNeedsWork; }
 
 static UIBezierPath *PTScallopedPath(NSUInteger lobes, CGFloat inner, CGRect r) {
     NSUInteger n = lobes * 2;
@@ -475,17 +617,47 @@ static UIBezierPath *PTAvatarPath(NSInteger shape, CGRect r) {
     return [UIBezierPath bezierPathWithOvalInRect:r];
 }
 
-static char kPTAvatarMaskKey, kPTAvatarOrigMaskKey, kPTAvatarOrigRadiusKey, kPTAvatarAppliedKey;
+static char kPTAvatarMaskKey, kPTAvatarOrigMaskKey, kPTAvatarOrigRadiusKey, kPTAvatarAppliedKey,
+            kPTAvatarCandidateKey, kPTAvatarMaskShapeKey, kPTAvatarMaskBoundsKey;
+
+static NSHashTable<UIImageView *> *PTAvatarTracked(void) {
+    static NSHashTable *table;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ table = [NSHashTable weakObjectsHashTable]; });
+    return table;
+}
+static NSTimer *gAvatarTimer;
 
 static BOOL PTAvatarIsView(UIView *view) {
+    NSNumber *cached = objc_getAssociatedObject(view, &kPTAvatarCandidateKey);
+    if (cached.boolValue) return YES;
+    BOOL found = NO;
     UIView *v = view;
     for (int depth = 0; v && depth < 8; depth++, v = v.superview) {
         NSString *name = NSStringFromClass(v.class).lowercaseString;
         if ([name containsString:@"avatar"] || [name containsString:@"userhead"] ||
             [name containsString:@"headimage"] || [name containsString:@"profileimage"] ||
-            [name containsString:@"profile_image"] || [name containsString:@"useravatar"]) return YES;
+            [name containsString:@"profile_image"] || [name containsString:@"useravatar"]) {
+            found = YES;
+            break;
+        }
     }
-    return NO;
+    if (found) objc_setAssociatedObject(view, &kPTAvatarCandidateKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return found;
+}
+
+static void PTAvatarRestore(UIImageView *iv) {
+    id orig = objc_getAssociatedObject(iv, &kPTAvatarOrigMaskKey);
+    if (iv.layer.mask && [iv.layer.mask.name isEqualToString:@"pt.avatar.mask"]) {
+        iv.layer.mask = (orig && orig != NSNull.null) ? orig : nil;
+    }
+    NSNumber *r = objc_getAssociatedObject(iv, &kPTAvatarOrigRadiusKey);
+    if (r) iv.layer.cornerRadius = r.doubleValue;
+    [iv.layer removeAnimationForKey:@"pt.avatar.spin"];
+    objc_setAssociatedObject(iv, &kPTAvatarAppliedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(iv, &kPTAvatarMaskShapeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(iv, &kPTAvatarMaskBoundsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [PTAvatarTracked() removeObject:iv];
 }
 
 static void PTAvatarApply(UIImageView *iv) {
@@ -494,20 +666,13 @@ static void PTAvatarApply(UIImageView *iv) {
     BOOL applied = objc_getAssociatedObject(iv, &kPTAvatarAppliedKey) != nil;
     if (!needs && !applied) return;
     if (!PTAvatarIsView(iv)) {
-        if (applied) {
-            id orig = objc_getAssociatedObject(iv, &kPTAvatarOrigMaskKey);
-            if (iv.layer.mask && [iv.layer.mask.name isEqualToString:@"pt.avatar.mask"]) {
-                iv.layer.mask = (orig && orig != NSNull.null) ? orig : nil;
-            }
-            NSNumber *r = objc_getAssociatedObject(iv, &kPTAvatarOrigRadiusKey);
-            if (r) iv.layer.cornerRadius = r.doubleValue;
-            [iv.layer removeAnimationForKey:@"pt.avatar.spin"];
-        }
+        if (applied) PTAvatarRestore(iv);
         return;
     }
     CGRect bounds = iv.bounds;
     if (bounds.size.width < 8 || bounds.size.height < 8 || bounds.size.width > 320 || bounds.size.height > 320) return;
     if (!applied) {
+        objc_setAssociatedObject(iv, &kPTAvatarMaskKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(iv, &kPTAvatarAppliedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(iv, &kPTAvatarOrigMaskKey, iv.layer.mask ?: NSNull.null, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(iv, &kPTAvatarOrigRadiusKey, @(iv.layer.cornerRadius), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -527,53 +692,93 @@ static void PTAvatarApply(UIImageView *iv) {
             mask.name = @"pt.avatar.mask";
             objc_setAssociatedObject(iv, &kPTAvatarMaskKey, mask, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
-        [CATransaction begin];
-        [CATransaction setDisableActions:YES];
-        mask.frame = bounds;
-        mask.path = PTAvatarPath(shape, bounds).CGPath;
-        iv.layer.mask = mask;
-        iv.layer.cornerRadius = 0;
-        [CATransaction commit];
+        NSNumber *storedShape = objc_getAssociatedObject(iv, &kPTAvatarMaskShapeKey);
+        NSValue *storedBounds = objc_getAssociatedObject(iv, &kPTAvatarMaskBoundsKey);
+        BOOL same = storedShape && storedShape.integerValue == shape && storedBounds &&
+                    CGRectEqualToRect(storedBounds.CGRectValue, bounds);
+        if (!same) {
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            mask.frame = bounds;
+            mask.path = PTAvatarPath(shape, bounds).CGPath;
+            if (iv.layer.mask != mask) iv.layer.mask = mask;
+            iv.layer.cornerRadius = 0;
+            [CATransaction commit];
+            objc_setAssociatedObject(iv, &kPTAvatarMaskShapeKey, @(shape), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(iv, &kPTAvatarMaskBoundsKey, [NSValue valueWithCGRect:bounds], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        } else if (iv.layer.mask != mask) {
+            iv.layer.mask = mask;
+        }
     }
-    [iv.layer removeAnimationForKey:@"pt.avatar.spin"];
-    if (PTBool(@"avatar.rotate")) {
-        CABasicAnimation *a = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
-        a.fromValue = @0;
-        a.toValue = @(2.0 * M_PI);
-        a.duration = 9.0 / MAX(0.25, PTAvatarSpeed());
-        a.repeatCount = HUGE_VALF;
-        a.removedOnCompletion = NO;
-        a.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
-        [iv.layer addAnimation:a forKey:@"pt.avatar.spin"];
+    BOOL rotate = gS.avatarRotate;
+    if (rotate) {
+        CGFloat duration = 9.0 / MAX(0.25, PTAvatarSpeed());
+        CABasicAnimation *existing = (CABasicAnimation *)[iv.layer animationForKey:@"pt.avatar.spin"];
+        if (!existing || fabs(existing.duration - duration) > 0.02) {
+            [iv.layer removeAnimationForKey:@"pt.avatar.spin"];
+            CABasicAnimation *a = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
+            a.fromValue = @0;
+            a.toValue = @(2.0 * M_PI);
+            a.duration = duration;
+            a.repeatCount = HUGE_VALF;
+            a.removedOnCompletion = NO;
+            a.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
+            [iv.layer addAnimation:a forKey:@"pt.avatar.spin"];
+        }
+    } else {
+        [iv.layer removeAnimationForKey:@"pt.avatar.spin"];
     }
+    if (shape == 0 && !rotate) PTAvatarRestore(iv);
+    else [PTAvatarTracked() addObject:iv];
 }
 
-static void PTAvatarWalk(UIView *root) {
-    if (!root) return;
+static void PTAvatarWalkView(UIView *root, NSUInteger *budget) {
+    if (!root || *budget == 0) return;
+    (*budget)--;
+    if (root.hidden || root.alpha < 0.01) return;
     if ([root isKindOfClass:UIImageView.class]) {
         BOOL applied = objc_getAssociatedObject(root, &kPTAvatarAppliedKey) != nil;
-        if (PTAvatarNeedsWork() || applied) PTAvatarApply((UIImageView *)root);
+        if (gS.avatarNeedsWork || applied) PTAvatarApply((UIImageView *)root);
     }
-    for (UIView *sub in root.subviews) PTAvatarWalk(sub);
+    for (UIView *sub in root.subviews) {
+        PTAvatarWalkView(sub, budget);
+        if (*budget == 0) return;
+    }
+}
+static void PTAvatarWalkAll(void) {
+    if (!NSThread.isMainThread) return;
+    NSUInteger budget = 8000;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *w in ((UIWindowScene *)scene).windows) {
+            PTAvatarWalkView(w, &budget);
+            if (budget == 0) return;
+        }
+    }
 }
 static void PTAvatarRefresh(void) {
     if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(), ^{ PTAvatarRefresh(); }); return; }
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class]) continue;
-        for (UIWindow *w in ((UIWindowScene *)scene).windows) PTAvatarWalk(w);
+    if (!PTAvatarNeedsWork()) {
+        NSArray<UIImageView *> *tracked = PTAvatarTracked().allObjects;
+        for (UIImageView *iv in tracked) PTAvatarRestore(iv);
+        [gAvatarTimer invalidate];
+        gAvatarTimer = nil;
+        PTLog(@"avatar: оформление выключено, исходный вид восстановлен");
+        return;
     }
-    PTLog(@"avatar: обновление применено (shape=%ld rotate=%d speed=%.2f)",
-          (long)PTAvatarShapeIndex(), PTBool(@"avatar.rotate"), PTAvatarSpeed());
-}
-
-static IMP gOrigImageViewLayout, gOrigImageViewWindow;
-static void PTImageViewLayout(UIImageView *self, SEL _cmd) {
-    if (gOrigImageViewLayout) ((void (*)(id, SEL))gOrigImageViewLayout)(self, _cmd);
-    if (PTAvatarNeedsWork() || objc_getAssociatedObject(self, &kPTAvatarAppliedKey)) PTAvatarApply(self);
-}
-static void PTImageViewWindow(UIImageView *self, SEL _cmd) {
-    if (gOrigImageViewWindow) ((void (*)(id, SEL))gOrigImageViewWindow)(self, _cmd);
-    if (PTAvatarNeedsWork() || objc_getAssociatedObject(self, &kPTAvatarAppliedKey)) PTAvatarApply(self);
+    PTAvatarWalkAll();
+    if (!gAvatarTimer) {
+        NSTimer *timer = [NSTimer timerWithTimeInterval:0.8 repeats:YES block:^(__unused NSTimer *t) {
+            if (!gS.avatarNeedsWork || !NSThread.isMainThread) return;
+            PTAvatarWalkAll();
+        }];
+        timer.tolerance = 0.25;
+        [[NSRunLoop mainRunLoop] addTimer:timer forMode:NSRunLoopCommonModes];
+        gAvatarTimer = timer;
+    }
+    PTLog(@"avatar: обновление применено (shape=%ld rotate=%d speed=%.2f), отслеживается %lu",
+          (long)PTAvatarShapeIndex(), gS.avatarRotate, PTAvatarSpeed(),
+          (unsigned long)PTAvatarTracked().count);
 }
 
 // ---------------------------------------------------------------------------
@@ -675,16 +880,46 @@ static UIImage *PTParticleDrop(void) {
 @end
 
 static PTWeatherView *gWeather;
-static UIView *PTWeatherOverlayView(void) {
-    if (!NSThread.isMainThread) return nil;
-    if (!gWeather) gWeather = [[PTWeatherView alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    return gWeather;
+static BOOL PTWeatherActive(void) { return gS.snow || gS.blizzard || gS.rain; }
+static UIWindow *PTKeyWindowForOverlay(void) {
+    UIWindow *first = nil;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *w in ((UIWindowScene *)scene).windows) {
+            if (w.hidden) continue;
+            if (!first) first = w;
+            if (w.isKeyWindow) return w;
+        }
+    }
+    return first;
+}
+static void PTWeatherAttach(void) {
+    if (!gWeather) gWeather = [[PTWeatherView alloc] initWithFrame:CGRectZero];
+    UIWindow *win = PTKeyWindowForOverlay();
+    if (!win) return;
+    if (gWeather.superview != win) {
+        [gWeather removeFromSuperview];
+        gWeather.frame = win.bounds;
+        gWeather.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [win addSubview:gWeather];
+    } else if (!CGRectEqualToRect(gWeather.frame, win.bounds)) {
+        gWeather.frame = win.bounds;
+    }
 }
 static void PTWeatherRefresh(void) {
     if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(), ^{ PTWeatherRefresh(); }); return; }
+    BOOL snow = gS.snow, blizzard = gS.blizzard, rain = gS.rain;
+    if (!(snow || blizzard || rain)) {
+        if (gWeather) {
+            gWeather.hidden = YES;
+            gWeather.snowCell.birthRate = 0.0;
+            gWeather.rainCell.birthRate = 0.0;
+        }
+        return;
+    }
+    PTWeatherAttach();
     if (!gWeather) return;
-    BOOL snow = PTBool(@"fun.snow"), blizzard = PTBool(@"fun.blizzard"), rain = PTBool(@"fun.rain");
-    NSInteger s = PTInteger(@"fun.snowSpeed"), r = PTInteger(@"fun.rainSpeed");
+    NSInteger s = gS.snowSpeed, r = gS.rainSpeed;
     if (s < 1 || s > 10) s = 5;
     if (r < 1 || r > 10) r = 5;
     gWeather.snowCell.birthRate = (snow || blizzard) ? (blizzard ? 130.0 : 28.0) : 0.0;
@@ -694,8 +929,7 @@ static void PTWeatherRefresh(void) {
     gWeather.snowCell.xAcceleration = blizzard ? 95.0 : 12.0;
     gWeather.rainCell.birthRate = rain ? 85.0 : 0.0;
     gWeather.rainCell.velocity = 700.0 * (0.55 + 0.09 * r);
-    gWeather.hidden = !(snow || blizzard || rain);
-    PTLog(@"weather: snow=%d blizzard=%d rain=%d", snow, blizzard, rain);
+    gWeather.hidden = NO;
 }
 
 // ---------------------------------------------------------------------------
@@ -777,6 +1011,9 @@ static PTImportCoordinator *gImport;
             if ([v isKindOfClass:NSString.class]) { [d setObject:v forKey:k]; applied++; }
         }
         [d synchronize];
+        PTReloadSettings();
+        PTWeatherRefresh();
+        PTAvatarRefresh();
         [[NSNotificationCenter defaultCenter] postNotificationName:PTDidChangeNotification object:nil];
         PTLog(@"backup: импорт настроек, применено ключей: %ld", (long)applied);
         [self showResult:[NSString stringWithFormat:@"Настройки импортированы: %ld ключей.", (long)applied]];
@@ -812,9 +1049,15 @@ static void PTRefreshAll(void) {
 // Hook installation
 // ---------------------------------------------------------------------------
 
+static IMP gOrigSettingsViewDidAppear, gOrigSettingsViewDidLayout;
+static void PTSettingsViewDidAppear(id self, SEL _cmd);
+static void PTSettingsViewDidLayout(id self, SEL _cmd);
+
 static void PTInstallHooks(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
+        PTReloadSettings();
+        PTLanguageCode();
         PTLog(@"runtime init for TikTok %@ (%@)", PTTargetVersion, PTTargetBuild);
         PTSwizzle(@"AWEAwemeResponseModel", @"setAwemeList:", (IMP)PTAweResponseSetList, &gOrigAweResponseSetList, NO);
         PTSwizzle(@"TTKFeedBaseResponseModel", @"setAwemeList:", (IMP)PTFeedBaseSetList, &gOrigFeedBaseSetList, NO);
@@ -829,13 +1072,21 @@ static void PTInstallHooks(void) {
         PTSwizzle(@"CTCarrier", @"isoCountryCode", (IMP)PTCarrierISO, &gOrigCarrierISO, NO);
         PTSwizzle(@"CTCarrier", @"carrierName", (IMP)PTCarrierName, &gOrigCarrierName, NO);
 
-        PTSwizzle(@"UIImageView", @"layoutSubviews", (IMP)PTImageViewLayout, &gOrigImageViewLayout, NO);
-        PTSwizzle(@"UIImageView", @"didMoveToWindow", (IMP)PTImageViewWindow, &gOrigImageViewWindow, NO);
-        PTAvatarRefresh();
+        PTSwizzle(@"TTKSettingsViewController", @"viewDidAppear:", (IMP)PTSettingsViewDidAppear, &gOrigSettingsViewDidAppear, NO);
+        PTSwizzle(@"TTKSettingsViewController", @"viewDidLayoutSubviews", (IMP)PTSettingsViewDidLayout, &gOrigSettingsViewDidLayout, NO);
+
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIWindowDidBecomeKeyNotification
+                                                          object:nil
+                                                           queue:NSOperationQueue.mainQueue
+                                                      usingBlock:^(__unused NSNotification *n) {
+            if (PTWeatherActive()) PTWeatherRefresh();
+        }];
         PTWeatherRefresh();
+        PTAvatarRefresh();
     });
 }
 
+#if 0 // Legacy floating PT overlay — replaced by the in-Settings entry point below.
 // ---------------------------------------------------------------------------
 // Floating PT menu
 // ---------------------------------------------------------------------------
@@ -1425,5 +1676,797 @@ static void ProstoTokRuntimeInitialize(void) {
                 PTInstallOverlay();
             });
         });
+    }
+}
+
+#endif
+
+// ---------------------------------------------------------------------------
+// In-app settings UI, opened from TikTok: Settings → Prosto Tok
+// ---------------------------------------------------------------------------
+
+typedef NS_ENUM(NSInteger, PTPage) {
+    PTPageHome = 0, PTPageMain, PTPageAppearance, PTPageFun, PTPageAbout, PTPageCredits,
+    PTPageAge, PTPageRegion, PTPageFeedLists, PTPageDiagnostics
+};
+
+@interface PTShapeIconView : UIView
+@property (nonatomic, assign) NSInteger shapeIndex;
+@property (nonatomic, strong) UIColor *fillColor;
+@end
+@implementation PTShapeIconView
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        self.backgroundColor = UIColor.clearColor;
+        self.opaque = NO;
+        self.contentMode = UIViewContentModeRedraw;
+    }
+    return self;
+}
+- (void)setShapeIndex:(NSInteger)shapeIndex { _shapeIndex = shapeIndex; [self setNeedsDisplay]; }
+- (void)setFillColor:(UIColor *)fillColor { _fillColor = fillColor; [self setNeedsDisplay]; }
+- (void)drawRect:(CGRect)rect {
+    [(_fillColor ?: UIColor.whiteColor) setFill];
+    [PTAvatarPath(_shapeIndex, CGRectInset(self.bounds, 3, 3)) fill];
+}
+@end
+
+@interface PTEntryRowView : UIView
+@property (nonatomic, copy) void (^onTap)(void);
+@end
+@implementation PTEntryRowView {
+    UIView *_card;
+    UIImageView *_icon;
+    UILabel *_title;
+    UILabel *_chevron;
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        self.backgroundColor = UIColor.clearColor;
+        _card = [UIView new];
+        _card.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+        _card.layer.cornerRadius = 12;
+        if (@available(iOS 13.0, *)) _card.layer.cornerCurve = kCALayerCornerCurveContinuous;
+        [self addSubview:_card];
+        _icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"music.note"]];
+        _icon.tintColor = PTAccent();
+        _icon.contentMode = UIViewContentModeScaleAspectFit;
+        [self addSubview:_icon];
+        _title = [UILabel new];
+        _title.text = @"Настройки Prosto Tok";
+        _title.font = [UIFont systemFontOfSize:17 weight:UIFontWeightRegular];
+        _title.textColor = UIColor.labelColor;
+        [self addSubview:_title];
+        _chevron = [UILabel new];
+        _chevron.text = @"›";
+        _chevron.font = [UIFont systemFontOfSize:22 weight:UIFontWeightMedium];
+        _chevron.textColor = UIColor.tertiaryLabelColor;
+        [self addSubview:_chevron];
+        [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped)]];
+        self.isAccessibilityElement = YES;
+        self.accessibilityLabel = @"Настройки Prosto Tok";
+        self.accessibilityTraits = UIAccessibilityTraitButton;
+    }
+    return self;
+}
+- (void)tapped { if (self.onTap) self.onTap(); }
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = self.bounds.size.width, h = self.bounds.size.height;
+    _card.frame = CGRectMake(16, 8, MAX(0, w - 32), MAX(0, h - 16));
+    CGFloat ch = _card.bounds.size.height;
+    _icon.frame = CGRectMake(12, (ch - 22) / 2.0, 22, 22);
+    _title.frame = CGRectMake(44, (ch - 22) / 2.0, MAX(0, _card.bounds.size.width - 44 - 34), 22);
+    _chevron.frame = CGRectMake(_card.bounds.size.width - 28, (ch - 26) / 2.0, 20, 26);
+}
+@end
+
+@interface PTSettingsPageController : UIViewController
+@property (nonatomic, assign) PTPage page;
+@property (nonatomic, strong) UIScrollView *scroll;
+@property (nonatomic, strong) UIStackView *stack;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, UILabel *> *sliderLabels;
+- (instancetype)initWithPage:(PTPage)page;
+- (void)rebuildPage;
+- (void)addAvatarSpeedControl;
+- (void)handleSettingsChanged:(NSNotification *)notification;
+- (void)dismissSettings;
+- (void)homeTapped:(UIButton *)sender;
+- (void)shapeTapped:(UIButton *)sender;
+- (void)avatarSpeedChanged:(UISegmentedControl *)sender;
+- (void)sliderChanged:(UISlider *)sender;
+- (void)switchChanged:(UISwitch *)sender;
+- (void)choiceTapped:(UIButton *)sender;
+- (void)openFeedLists;
+- (void)openAge;
+- (void)openRegion;
+- (void)openDiagnostics;
+- (void)editAuthors;
+- (void)editCards;
+- (void)editMyUID;
+- (void)exportTapped;
+- (void)importTapped;
+- (void)copyDiagnostics;
+- (void)clearLogTapped;
+- (void)openDropbox;
+- (void)openAndroid;
+- (void)openMargyT;
+- (NSString *)ageLabel:(NSInteger)hours;
+@end
+
+@implementation PTSettingsPageController
+
+- (instancetype)initWithPage:(PTPage)page {
+    if ((self = [super initWithNibName:nil bundle:nil])) {
+        _page = page;
+        _sliderLabels = [NSMutableDictionary dictionary];
+    }
+    return self;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = PTGraphite();
+    self.title = @"Prosto Tok";
+    if (@available(iOS 14.0, *)) self.navigationItem.backButtonDisplayMode = UINavigationItemBackButtonDisplayModeMinimal;
+    if (self.page == PTPageHome) {
+        UIBarButtonItem *back = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"chevron.backward"]
+                                                                 style:UIBarButtonItemStylePlain
+                                                                target:self
+                                                                action:@selector(dismissSettings)];
+        self.navigationItem.leftBarButtonItem = back;
+    }
+
+    self.scroll = [[UIScrollView alloc] init];
+    self.scroll.alwaysBounceVertical = YES;
+    self.scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:self.scroll];
+
+    self.stack = [[UIStackView alloc] init];
+    self.stack.axis = UILayoutConstraintAxisVertical;
+    self.stack.spacing = 10;
+    self.stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.scroll addSubview:self.stack];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [self.scroll.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [self.scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [self.scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [self.scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [self.stack.topAnchor constraintEqualToAnchor:self.scroll.contentLayoutGuide.topAnchor constant:16],
+        [self.stack.bottomAnchor constraintEqualToAnchor:self.scroll.contentLayoutGuide.bottomAnchor constant:-24],
+        [self.stack.leadingAnchor constraintEqualToAnchor:self.scroll.contentLayoutGuide.leadingAnchor constant:18],
+        [self.stack.trailingAnchor constraintEqualToAnchor:self.scroll.contentLayoutGuide.trailingAnchor constant:-18],
+        [self.stack.widthAnchor constraintEqualToAnchor:self.scroll.frameLayoutGuide.widthAnchor constant:-36]
+    ]];
+
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(handleSettingsChanged:) name:PTDidChangeNotification object:nil];
+    [self rebuildPage];
+}
+
+- (void)handleSettingsChanged:(__unused NSNotification *)notification {
+    dispatch_async(dispatch_get_main_queue(), ^{ [self rebuildPage]; });
+}
+
+- (void)dismissSettings { [self dismissViewControllerAnimated:YES completion:nil]; }
+
+- (void)pushPage:(PTPage)page {
+    PTSettingsPageController *vc = [[PTSettingsPageController alloc] initWithPage:page];
+    [self.navigationController pushViewController:vc animated:YES];
+}
+
+- (UILabel *)label:(NSString *)text size:(CGFloat)size weight:(UIFontWeight)weight color:(UIColor *)color {
+    UILabel *l = [UILabel new];
+    l.text = text;
+    l.textColor = color;
+    l.font = [UIFont systemFontOfSize:size weight:weight];
+    l.numberOfLines = 0;
+    return l;
+}
+
+- (void)showAlert:(NSString *)title message:(NSString *)message {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)clearStack {
+    for (UIView *v in self.stack.arrangedSubviews.copy) {
+        [self.stack removeArrangedSubview:v];
+        [v removeFromSuperview];
+    }
+    [self.sliderLabels removeAllObjects];
+}
+
+- (void)addSection:(NSString *)title {
+    UIView *wrap = [UIView new];
+    UILabel *l = [self label:title size:12 weight:UIFontWeightBold color:PTAccent()];
+    l.translatesAutoresizingMaskIntoConstraints = NO;
+    [wrap addSubview:l];
+    [NSLayoutConstraint activateConstraints:@[
+        [l.leadingAnchor constraintEqualToAnchor:wrap.leadingAnchor constant:4],
+        [l.trailingAnchor constraintEqualToAnchor:wrap.trailingAnchor],
+        [l.topAnchor constraintEqualToAnchor:wrap.topAnchor constant:8],
+        [l.bottomAnchor constraintEqualToAnchor:wrap.bottomAnchor]
+    ]];
+    [self.stack addArrangedSubview:wrap];
+}
+
+- (void)addFootNote:(NSString *)text {
+    UILabel *l = [self label:text size:11.5 weight:UIFontWeightRegular color:PTMuted()];
+    l.textAlignment = NSTextAlignmentCenter;
+    [self.stack addArrangedSubview:l];
+}
+
+- (void)addInfo:(NSString *)title detail:(NSString *)detail {
+    UIStackView *v = [[UIStackView alloc] init];
+    v.axis = UILayoutConstraintAxisVertical;
+    v.spacing = 3;
+    if (title.length) [v addArrangedSubview:[self label:title size:14 weight:UIFontWeightSemibold color:UIColor.whiteColor]];
+    if (detail.length) [v addArrangedSubview:[self label:detail size:12 weight:UIFontWeightRegular color:PTMuted()]];
+    v.layoutMarginsRelativeArrangement = YES;
+    v.layoutMargins = UIEdgeInsetsMake(6, 4, 6, 4);
+    [self.stack addArrangedSubview:v];
+}
+
+- (void)addToggle:(NSString *)title key:(NSString *)key {
+    UIView *row = [UIView new];
+    row.backgroundColor = PTCard();
+    row.layer.cornerRadius = 12;
+    UILabel *l = [self label:title size:15 weight:UIFontWeightRegular color:UIColor.whiteColor];
+    l.translatesAutoresizingMaskIntoConstraints = NO;
+    UISwitch *sw = [[UISwitch alloc] init];
+    sw.translatesAutoresizingMaskIntoConstraints = NO;
+    sw.onTintColor = PTAccent();
+    sw.on = [PTDefaults() boolForKey:key];
+    sw.accessibilityIdentifier = key;
+    sw.accessibilityLabel = title;
+    [sw addTarget:self action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
+    [row addSubview:l];
+    [row addSubview:sw];
+    [NSLayoutConstraint activateConstraints:@[
+        [l.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:14],
+        [l.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [l.trailingAnchor constraintLessThanOrEqualToAnchor:sw.leadingAnchor constant:-10],
+        [sw.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-12],
+        [sw.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [row.heightAnchor constraintGreaterThanOrEqualToConstant:50]
+    ]];
+    [self.stack addArrangedSubview:row];
+}
+
+- (void)addAction:(NSString *)title detail:(NSString *)detail selector:(SEL)selector {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+    b.backgroundColor = PTCard();
+    b.layer.cornerRadius = 12;
+    b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+    b.contentEdgeInsets = UIEdgeInsetsMake(10, 14, 10, 14);
+    NSString *caption = detail.length ? [NSString stringWithFormat:@"%@\n%@", title, detail] : title;
+    NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
+    ps.lineSpacing = 2;
+    NSMutableAttributedString *att = [[NSMutableAttributedString alloc] initWithString:caption attributes:@{NSParagraphStyleAttributeName: ps}];
+    [att addAttribute:NSFontAttributeName value:[UIFont systemFontOfSize:15 weight:UIFontWeightRegular] range:NSMakeRange(0, title.length)];
+    [att addAttribute:NSForegroundColorAttributeName value:UIColor.whiteColor range:NSMakeRange(0, title.length)];
+    if (detail.length) {
+        NSRange r = NSMakeRange(title.length + 1, caption.length - title.length - 1);
+        [att addAttribute:NSFontAttributeName value:[UIFont systemFontOfSize:12 weight:UIFontWeightRegular] range:r];
+        [att addAttribute:NSForegroundColorAttributeName value:PTMuted() range:r];
+    }
+    [b setAttributedTitle:att forState:UIControlStateNormal];
+    b.titleLabel.numberOfLines = 0;
+    [b addTarget:self action:selector forControlEvents:UIControlEventTouchUpInside];
+    [b.heightAnchor constraintGreaterThanOrEqualToConstant:54].active = YES;
+    [self.stack addArrangedSubview:b];
+}
+
+- (void)addChoice:(NSString *)title selected:(BOOL)selected key:(NSString *)key value:(NSInteger)value {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+    b.backgroundColor = PTCard();
+    b.layer.cornerRadius = 12;
+    b.tag = value;
+    b.accessibilityIdentifier = key;
+    [b addTarget:self action:@selector(choiceTapped:) forControlEvents:UIControlEventTouchUpInside];
+    UILabel *l = [self label:title size:15 weight:UIFontWeightRegular color:UIColor.whiteColor];
+    l.translatesAutoresizingMaskIntoConstraints = NO;
+    UILabel *check = [self label:selected ? @"✓" : @"" size:16 weight:UIFontWeightBold color:PTAccent()];
+    check.translatesAutoresizingMaskIntoConstraints = NO;
+    [b addSubview:l];
+    [b addSubview:check];
+    [NSLayoutConstraint activateConstraints:@[
+        [l.leadingAnchor constraintEqualToAnchor:b.leadingAnchor constant:14],
+        [l.centerYAnchor constraintEqualToAnchor:b.centerYAnchor],
+        [l.trailingAnchor constraintLessThanOrEqualToAnchor:check.leadingAnchor constant:-8],
+        [check.trailingAnchor constraintEqualToAnchor:b.trailingAnchor constant:-14],
+        [check.centerYAnchor constraintEqualToAnchor:b.centerYAnchor],
+        [b.heightAnchor constraintGreaterThanOrEqualToConstant:48]
+    ]];
+    [self.stack addArrangedSubview:b];
+}
+
+- (void)addHomeButton:(NSString *)title note:(NSString *)note icon:(NSString *)icon page:(PTPage)page {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+    b.backgroundColor = PTCard();
+    b.layer.cornerRadius = 16;
+    b.tag = page;
+    [b addTarget:self action:@selector(homeTapped:) forControlEvents:UIControlEventTouchUpInside];
+
+    UIImageView *iconView = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:icon]];
+    iconView.tintColor = PTAccent();
+    iconView.contentMode = UIViewContentModeScaleAspectFit;
+    iconView.backgroundColor = [PTAccent() colorWithAlphaComponent:0.16];
+    iconView.layer.cornerRadius = 17;
+    iconView.translatesAutoresizingMaskIntoConstraints = NO;
+    [b addSubview:iconView];
+
+    UILabel *t = [self label:title size:17 weight:UIFontWeightSemibold color:UIColor.whiteColor];
+    UILabel *n = [self label:note size:11.5 weight:UIFontWeightRegular color:PTMuted()];
+    UILabel *arrow = [self label:@"›" size:26 weight:UIFontWeightLight color:PTAccent()];
+    for (UILabel *l in @[t, n, arrow]) { l.translatesAutoresizingMaskIntoConstraints = NO; [b addSubview:l]; }
+    [NSLayoutConstraint activateConstraints:@[
+        [iconView.leadingAnchor constraintEqualToAnchor:b.leadingAnchor constant:14],
+        [iconView.centerYAnchor constraintEqualToAnchor:b.centerYAnchor],
+        [iconView.widthAnchor constraintEqualToConstant:34],
+        [iconView.heightAnchor constraintEqualToConstant:34],
+        [t.leadingAnchor constraintEqualToAnchor:iconView.trailingAnchor constant:14],
+        [t.topAnchor constraintEqualToAnchor:b.topAnchor constant:12],
+        [t.trailingAnchor constraintLessThanOrEqualToAnchor:arrow.leadingAnchor constant:-8],
+        [n.leadingAnchor constraintEqualToAnchor:t.leadingAnchor],
+        [n.topAnchor constraintEqualToAnchor:t.bottomAnchor constant:2],
+        [n.trailingAnchor constraintLessThanOrEqualToAnchor:arrow.leadingAnchor constant:-8],
+        [arrow.trailingAnchor constraintEqualToAnchor:b.trailingAnchor constant:-14],
+        [arrow.centerYAnchor constraintEqualToAnchor:b.centerYAnchor],
+        [b.heightAnchor constraintGreaterThanOrEqualToConstant:66]
+    ]];
+    [self.stack addArrangedSubview:b];
+}
+
+- (UIButton *)shapeButton:(NSString *)title index:(NSInteger)index {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+    b.tag = index;
+    BOOL selected = (gS.avatarShape == index);
+    b.backgroundColor = selected ? [PTAccent() colorWithAlphaComponent:0.18] : UIColor.clearColor;
+    b.layer.cornerRadius = 14;
+    b.layer.borderWidth = selected ? 1.5 : 0.0;
+    b.layer.borderColor = selected ? PTAccent().CGColor : UIColor.clearColor.CGColor;
+    [b addTarget:self action:@selector(shapeTapped:) forControlEvents:UIControlEventTouchUpInside];
+
+    PTShapeIconView *icon = [[PTShapeIconView alloc] initWithFrame:CGRectZero];
+    icon.translatesAutoresizingMaskIntoConstraints = NO;
+    icon.shapeIndex = index;
+    icon.fillColor = selected ? PTAccent() : [UIColor colorWithWhite:0.86 alpha:1];
+    UILabel *label = [self label:title size:12.5 weight:UIFontWeightMedium color:(selected ? PTAccent() : PTMuted())];
+    label.textAlignment = NSTextAlignmentCenter;
+    label.translatesAutoresizingMaskIntoConstraints = NO;
+    [b addSubview:icon];
+    [b addSubview:label];
+    [NSLayoutConstraint activateConstraints:@[
+        [b.heightAnchor constraintGreaterThanOrEqualToConstant:88],
+        [icon.topAnchor constraintEqualToAnchor:b.topAnchor constant:12],
+        [icon.centerXAnchor constraintEqualToAnchor:b.centerXAnchor],
+        [icon.widthAnchor constraintEqualToConstant:38],
+        [icon.heightAnchor constraintEqualToConstant:38],
+        [label.topAnchor constraintEqualToAnchor:icon.bottomAnchor constant:6],
+        [label.leadingAnchor constraintEqualToAnchor:b.leadingAnchor constant:4],
+        [label.trailingAnchor constraintEqualToAnchor:b.trailingAnchor constant:-4],
+        [label.bottomAnchor constraintLessThanOrEqualToAnchor:b.bottomAnchor constant:-8]
+    ]];
+    return b;
+}
+
+- (void)addAvatarShapeGrid {
+    NSArray<NSString *> *names = PTAvatarShapeNames();
+    UIStackView *row1 = [[UIStackView alloc] init];
+    row1.axis = UILayoutConstraintAxisHorizontal; row1.distribution = UIStackViewDistributionFillEqually; row1.spacing = 8;
+    UIStackView *row2 = [[UIStackView alloc] init];
+    row2.axis = UILayoutConstraintAxisHorizontal; row2.distribution = UIStackViewDistributionFillEqually; row2.spacing = 8;
+    for (NSUInteger i = 0; i < names.count; i++) {
+        UIButton *b = [self shapeButton:names[i] index:(NSInteger)i];
+        if (i < 3) [row1 addArrangedSubview:b]; else [row2 addArrangedSubview:b];
+    }
+    [row2 addArrangedSubview:[UIView new]];
+    UIStackView *grid = [[UIStackView alloc] init];
+    grid.axis = UILayoutConstraintAxisVertical; grid.spacing = 8;
+    [grid addArrangedSubview:row1];
+    [grid addArrangedSubview:row2];
+    [self.stack addArrangedSubview:grid];
+}
+
+- (void)addSpeedSlider:(NSString *)title key:(NSString *)key {
+    UIView *row = [UIView new];
+    row.backgroundColor = PTCard();
+    row.layer.cornerRadius = 12;
+
+    UILabel *titleLabel = [self label:title size:15 weight:UIFontWeightRegular color:UIColor.whiteColor];
+    NSInteger value = [key isEqualToString:@"fun.snowSpeed"] ? gS.snowSpeed : gS.rainSpeed;
+    UILabel *valueLabel = [self label:[NSString stringWithFormat:@"%ld / 10", (long)value] size:14 weight:UIFontWeightMedium color:PTMuted()];
+    valueLabel.textAlignment = NSTextAlignmentRight;
+    self.sliderLabels[key] = valueLabel;
+
+    UISlider *slider = [[UISlider alloc] init];
+    slider.minimumValue = 1.0; slider.maximumValue = 10.0; slider.value = (float)value;
+    slider.minimumTrackTintColor = PTAccent();
+    slider.maximumTrackTintColor = [UIColor colorWithWhite:0.30 alpha:1];
+    slider.thumbTintColor = PTAccent();
+    slider.accessibilityIdentifier = key;
+    slider.accessibilityLabel = title;
+    [slider addTarget:self action:@selector(sliderChanged:) forControlEvents:UIControlEventValueChanged];
+
+    for (UIView *v in @[titleLabel, valueLabel, slider]) { v.translatesAutoresizingMaskIntoConstraints = NO; [row addSubview:v]; }
+    [NSLayoutConstraint activateConstraints:@[
+        [titleLabel.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:14],
+        [titleLabel.topAnchor constraintEqualToAnchor:row.topAnchor constant:12],
+        [valueLabel.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-14],
+        [valueLabel.centerYAnchor constraintEqualToAnchor:titleLabel.centerYAnchor],
+        [valueLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:titleLabel.trailingAnchor constant:8],
+        [slider.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:12],
+        [slider.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-12],
+        [slider.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:4],
+        [slider.bottomAnchor constraintEqualToAnchor:row.bottomAnchor constant:-12],
+        [row.heightAnchor constraintGreaterThanOrEqualToConstant:76]
+    ]];
+    [self.stack addArrangedSubview:row];
+}
+
+- (void)rebuildPage {
+    if (!self.stack) return;
+    [self clearStack];
+    switch (self.page) {
+        case PTPageHome: {
+            [self addHomeButton:@"Основные" note:@"Лента, фильтры, регион" icon:@"house.fill" page:PTPageMain];
+            [self addHomeButton:@"Оформление" note:@"Форма и вращение аватара" icon:@"paintbrush.fill" page:PTPageAppearance];
+            [self addHomeButton:@"Приколчик" note:@"Снег, метель, дождь" icon:@"wand.and.stars" page:PTPageFun];
+            [self addHomeButton:@"О проекте" note:@"Информация, настройки и диагностика" icon:@"info.circle.fill" page:PTPageAbout];
+            [self addHomeButton:@"Авторство и исходный проект" note:@"Автор мода и ссылки" icon:@"c.circle.fill" page:PTPageCredits];
+            [self addFootNote:@"Независимая модификация Prosto Tok. Не связана с TikTok, Inc."];
+            break;
+        }
+        case PTPageMain: {
+            [self addSection:@"ОСНОВНЫЕ"];
+            [self addToggle:@"Менять регион" key:@"region.enabled"];
+            [self addToggle:@"Убирать видео" key:@"feed.hideVideos"];
+            [self addToggle:@"Скрыть фото-посты" key:@"feed.hidePhotos"];
+            [self addToggle:@"Убирать рекламу" key:@"feed.hideAds"];
+            [self addToggle:@"Скрыть трансляции" key:@"feed.hideLive"];
+            [self addSection:@"ФИЛЬТРЫ"];
+            [self addAction:@"Регион TikTok" detail:[NSString stringWithFormat:@"Выбрано: %@", PTRegionDisplayName()] selector:@selector(openRegion)];
+            NSString *authors = gS.authors, *cards = gS.cards;
+            [self addAction:@"Фильтр авторов и карточек"
+                     detail:[NSString stringWithFormat:@"Авторы: %@ · карточки: %@", authors.length ? authors : @"не выбрано", cards.length ? cards : @"не выбрано"]
+                   selector:@selector(openFeedLists)];
+            [self addAction:@"Фильтр по возрасту публикации" detail:[self ageLabel:gS.maxAgeHours] selector:@selector(openAge)];
+            [self addFootNote:@"Регион меняет только локальные параметры: код страны, часовой пояс и доступные метаданные SIM. Аккаунт, IP и серверный регион TikTok не изменяются."];
+            break;
+        }
+        case PTPageAppearance: {
+            [self addSection:@"ФОРМА АВАТАРА"];
+            [self addAvatarShapeGrid];
+            [self addSection:@"ВРАЩЕНИЕ"];
+            [self addToggle:@"Вращать аватары" key:@"avatar.rotate"];
+            [self addAvatarSpeedControl];
+            [self addFootNote:@"Только аватары: view, чей класс или родитель содержит avatar, userhead, headimage или profileimage. Обычные картинки не затрагиваются."];
+            break;
+        }
+        case PTPageFun: {
+            [self addSection:@"ПОГОДА"];
+            [self addToggle:@"Снег" key:@"fun.snow"];
+            [self addToggle:@"Метель" key:@"fun.blizzard"];
+            [self addSpeedSlider:@"Скорость снега" key:@"fun.snowSpeed"];
+            [self addToggle:@"Дождь" key:@"fun.rain"];
+            [self addSpeedSlider:@"Скорость дождя" key:@"fun.rainSpeed"];
+            [self addFootNote:@"Прозрачный слой частиц поверх интерфейса TikTok. Не влияет на видео и звук."];
+            [self addSection:@"ФЕЙК ОГОНЁК"];
+            [self addInfo:@"" detail:@"Не адаптировано для TikTok 48.2.0: подтверждённая точка отображения серии не найдена. Неработающий переключатель не добавляется."];
+            break;
+        }
+        case PTPageAbout: {
+            [self addSection:@"О ПРОЕКТЕ"];
+            [self addInfo:@"Prosto Tok" detail:@"Неофициальная модификация TikTok для iOS. Сохраняет аккаунт и сервисы TikTok; не является отдельной социальной сетью."];
+            [self addInfo:@"Версия порта" detail:[NSString stringWithFormat:@"0.3.0 · цель TikTok %@ (%@)", PTTargetVersion, PTTargetBuild]];
+            [self addInfo:@"Проверка IPA" detail:@"48.2.0 (482034), arm64, 4257 ZIP-записей, MusicallyCore около 940 МБ, сторонние модифицирующие dylib не найдены. Запуск на устройстве не проверялся."];
+            [self addInfo:@"Ограничения" detail:@"Хуки зависят от внутренних классов TikTok. Неподтверждённые на 48.2.0 точки не включают функцию. Серверный регион аккаунта не меняется."];
+            [self addSection:@"НАСТРОЙКИ И ЖУРНАЛ"];
+            [self addAction:@"Экспорт настроек" detail:@"JSON-файл через меню «Поделиться»" selector:@selector(exportTapped)];
+            [self addAction:@"Импорт настроек" detail:@"Выбрать JSON-файл. Неизвестные ключи игнорируются." selector:@selector(importTapped)];
+            [self addAction:@"Диагностика и журнал" detail:@"Статус хуков и локальный журнал ошибок" selector:@selector(openDiagnostics)];
+            [self addSection:@"НЕАДАПТИРОВАНО"];
+            [self addInfo:@"" detail:@"Офлайн-выбор: нативный лист офлайн-загрузок TikTok 48.2.0 не проверен."];
+            [self addInfo:@"" detail:@"Сохранённые комментарии: безопасная точка чтения комментариев без обхода авторизации не подтверждена."];
+            break;
+        }
+        case PTPageCredits: {
+            [self addSection:@"АВТОРСТВО И ИСХОДНЫЙ ПРОЕКТ"];
+            [self addInfo:@"Автор мода Prosto Tok для iOS" detail:@"eldar2013 (Eldar Nahusev)"];
+            [self addAction:@"Исходники iOS-порта" detail:@"Dropbox · папка skytok" selector:@selector(openDropbox)];
+            [self addAction:@"Android-версия Prosto Tok" detail:@"github.com/eldar2013/Prosto-Tok · work/prostotok-margyt-adaptation" selector:@selector(openAndroid)];
+            [self addSection:@"ИСХОДНЫЕ ПРОЕКТЫ"];
+            [self addInfo:@"MargyT" detail:@"Оригинальный Android-проект: автор narezany. GNU GPL-3.0 с дополнительными условиями MargyT. Prosto Tok не является официальной сборкой MargyT."];
+            [self addAction:@"MargyT · исходный проект" detail:@"https://git.narez.xyz/narezany/MargyT" selector:@selector(openMargyT)];
+            [self addInfo:@"SkyTok" detail:@"© 2025–2026 @nebeesny (небесный). Использован как справочник по точкам интеграции; исходный код SkyTok в модуль не включён. Prosto Tok не является сборкой SkyTok."];
+            [self addInfo:@"Prosto Tok" detail:@"Самостоятельная модификация. Не создана, не одобрена и не поддерживается авторами MargyT или SkyTok."];
+            break;
+        }
+        case PTPageAge: {
+            [self addSection:@"ВОЗРАСТ ПУБЛИКАЦИИ"];
+            NSArray<NSNumber *> *ages = @[@0, @6, @12, @24, @48, @72, @120, @168];
+            for (NSNumber *n in ages) {
+                NSInteger h = n.integerValue;
+                [self addChoice:[self ageLabel:h] selected:(gS.maxAgeHours == h) key:@"feed.maxAgeHours" value:h];
+            }
+            [self addFootNote:@"Скрывает публикации старше выбранного возраста. LIVE не отсекается; свои публикации сохраняются, если указан ваш ID."];
+            break;
+        }
+        case PTPageRegion: {
+            [self addSection:@"РЕГИОН TIKTOK"];
+            NSArray *regions = PTRegionTable();
+            for (NSUInteger i = 0; i < regions.count; i++) {
+                NSDictionary *region = regions[i];
+                NSString *name = (i == 0) ? @"Авто" : [NSString stringWithFormat:@"%@ %@", PTFlag(region[@"code"]), region[@"name"]];
+                [self addChoice:name selected:(gS.regionIndex == (NSInteger)i) key:@"region.index" value:(NSInteger)i];
+            }
+            [self addFootNote:@"Локальный профиль региона: язык интерфейса сохраняется, меняются код страны, часовой пояс и доступные метаданные SIM. Аккаунт, IP и серверный регион TikTok не изменяются."];
+            break;
+        }
+        case PTPageFeedLists: {
+            [self addSection:@"АВТОРЫ И КАРТОЧКИ"];
+            NSString *authors = gS.authors, *cards = gS.cards, *uid = gS.myUID;
+            [self addAction:@"Авторы" detail:authors.length ? authors : @"Список пуст · @username, uniqueID или uid через запятую" selector:@selector(editAuthors)];
+            [self addAction:@"Типы карточек" detail:cards.length ? cards : @"Список пуст · числовые типы через запятую" selector:@selector(editCards)];
+            [self addAction:@"Мой ID" detail:uid.length ? uid : @"Не задан · нужен, чтобы не скрывать свои публикации" selector:@selector(editMyUID)];
+            [self addFootNote:@"Авторы сравниваются по уникальному имени, uid и короткому ID. Карточки — по recommendCardType/cardType. Неизвестные элементы ленты не удаляются."];
+            break;
+        }
+        case PTPageDiagnostics: {
+            [self addSection:@"СОСТОЯНИЕ ХУКОВ"];
+            UITextView *tv = [UITextView new];
+            tv.editable = NO; tv.selectable = YES; tv.scrollEnabled = YES;
+            tv.backgroundColor = PTCard();
+            tv.layer.cornerRadius = 12;
+            tv.textColor = [UIColor colorWithWhite:0.86 alpha:1];
+            tv.font = [UIFont monospacedSystemFontOfSize:10.5 weight:UIFontWeightRegular];
+            tv.textContainerInset = UIEdgeInsetsMake(10, 10, 10, 10);
+            tv.text = [NSString stringWithFormat:@"%@\n\n%@", PTHookStatusText(), PTLogText()];
+            [tv.heightAnchor constraintEqualToConstant:380].active = YES;
+            [self.stack addArrangedSubview:tv];
+            [self addAction:@"Скопировать журнал" detail:@"Статус хуков и последние записи" selector:@selector(copyDiagnostics)];
+            [self addAction:@"Очистить журнал" detail:@"Удалить локальные записи" selector:@selector(clearLogTapped)];
+            break;
+        }
+    }
+}
+
+- (void)addAvatarSpeedControl {
+    UISegmentedControl *seg = [[UISegmentedControl alloc] initWithItems:@[@"1.00×", @"1.25×", @"1.75×", @"2.00×"]];
+    seg.selectedSegmentIndex = gS.avatarSpeed;
+    seg.selectedSegmentTintColor = PTAccent();
+    UIFont *font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    [seg setTitleTextAttributes:@{NSForegroundColorAttributeName: UIColor.blackColor, NSFontAttributeName: font} forState:UIControlStateSelected];
+    [seg setTitleTextAttributes:@{NSForegroundColorAttributeName: UIColor.whiteColor, NSFontAttributeName: font} forState:UIControlStateNormal];
+    seg.translatesAutoresizingMaskIntoConstraints = NO;
+    [seg.heightAnchor constraintGreaterThanOrEqualToConstant:38].active = YES;
+    [seg addTarget:self action:@selector(avatarSpeedChanged:) forControlEvents:UIControlEventValueChanged];
+    [self.stack addArrangedSubview:seg];
+}
+
+- (NSString *)ageLabel:(NSInteger)hours {
+    if (hours <= 0) return @"Выкл";
+    return [NSString stringWithFormat:@"Не старше %ld ч", (long)hours];
+}
+
+- (void)homeTapped:(UIButton *)sender { [self pushPage:(PTPage)sender.tag]; }
+- (void)openFeedLists { [self pushPage:PTPageFeedLists]; }
+- (void)openAge { [self pushPage:PTPageAge]; }
+- (void)openRegion { [self pushPage:PTPageRegion]; }
+- (void)openDiagnostics { [self pushPage:PTPageDiagnostics]; }
+
+- (void)switchChanged:(UISwitch *)sender {
+    NSString *key = sender.accessibilityIdentifier;
+    if (!key.length) return;
+    PTSetBool(key, sender.isOn);
+    PTRefreshAll();
+}
+
+- (void)choiceTapped:(UIButton *)sender {
+    NSString *key = sender.accessibilityIdentifier;
+    if (!key.length) return;
+    NSInteger value = sender.tag;
+    PTClampInteger(key, &value);
+    PTSetInteger(key, value);
+    if ([key isEqualToString:@"region.index"]) PTSetBool(@"region.enabled", value > 0);
+    PTRefreshAll();
+    [self rebuildPage];
+}
+
+- (void)shapeTapped:(UIButton *)sender {
+    NSInteger value = sender.tag;
+    PTClampInteger(@"avatar.shape", &value);
+    PTSetInteger(@"avatar.shape", value);
+    PTRefreshAll();
+    [self rebuildPage];
+}
+
+- (void)avatarSpeedChanged:(UISegmentedControl *)sender {
+    NSInteger value = sender.selectedSegmentIndex;
+    PTClampInteger(@"avatar.speed", &value);
+    PTSetInteger(@"avatar.speed", value);
+    PTRefreshAll();
+}
+
+- (void)sliderChanged:(UISlider *)sender {
+    NSString *key = sender.accessibilityIdentifier;
+    if (!key.length) return;
+    NSInteger value = (NSInteger)lroundf(sender.value);
+    PTClampInteger(key, &value);
+    sender.value = (float)value;
+    PTSetInteger(key, value);
+    PTWeatherRefresh();
+    UILabel *label = self.sliderLabels[key];
+    label.text = [NSString stringWithFormat:@"%ld / 10", (long)value];
+}
+
+- (void)editTextForKey:(NSString *)key title:(NSString *)title hint:(NSString *)hint {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:hint preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.text = [PTDefaults() stringForKey:key] ?: @"";
+        tf.autocorrectionType = UITextAutocorrectionTypeNo;
+        tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    }];
+    [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Сохранить" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *act) {
+        PTSetString(key, a.textFields.firstObject.text ?: @"");
+        [self rebuildPage];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+- (void)editAuthors { [self editTextForKey:@"feed.authors" title:@"Авторы" hint:@"@username, uniqueID или uid через запятую"]; }
+- (void)editCards { [self editTextForKey:@"feed.cards" title:@"Типы карточек" hint:@"Числовые типы через запятую, например 1, 2"]; }
+- (void)editMyUID { [self editTextForKey:@"feed.myUID" title:@"Мой ID" hint:@"Ваш uid или @username, чтобы свои публикации не скрывались"]; }
+
+- (void)exportTapped {
+    NSError *error = nil;
+    if (!PTExportSettings(self, &error)) {
+        [self showAlert:@"Экспорт не выполнен" message:error.localizedDescription ?: @"Не удалось создать JSON."];
+    }
+}
+- (void)importTapped { PTImportSettings(self); }
+- (void)copyDiagnostics {
+    UIPasteboard.generalPasteboard.string = [NSString stringWithFormat:@"%@\n\n%@", PTHookStatusText(), PTLogText()];
+    [self showAlert:@"Журнал скопирован" message:@"Статус хуков и журнал находятся в буфере обмена."];
+}
+- (void)clearLogTapped {
+    PTClearLog();
+    [self rebuildPage];
+    [self showAlert:@"Журнал очищен" message:@"Локальные записи удалены."];
+}
+- (void)openURL:(NSString *)string {
+    NSURL *u = [NSURL URLWithString:string];
+    if (!u) return;
+    [UIApplication.sharedApplication openURL:u options:@{} completionHandler:nil];
+}
+- (void)openDropbox { [self openURL:@"https://www.dropbox.com/scl/fo/6jrod5wpcbtl2f9msad7s/ANW9HBifk00lIbNUzJejoCI?rlkey=4s5pmlqkm7ijl5zpz4q76iejo&dl=0"]; }
+- (void)openAndroid { [self openURL:@"https://github.com/eldar2013/Prosto-Tok/tree/work/prostotok-margyt-adaptation"]; }
+- (void)openMargyT { [self openURL:@"https://git.narez.xyz/narezany/MargyT"]; }
+
+- (UIStatusBarStyle)preferredStatusBarStyle { return UIStatusBarStyleLightContent; }
+@end
+
+static void PTPresentSettingsFrom(UIViewController *host) {
+    if (!host) return;
+    PTSettingsPageController *home = [[PTSettingsPageController alloc] initWithPage:PTPageHome];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:home];
+    nav.modalPresentationStyle = UIModalPresentationFullScreen;
+    UINavigationBarAppearance *ap = [UINavigationBarAppearance new];
+    [ap configureWithOpaqueBackground];
+    ap.backgroundColor = PTGraphite();
+    ap.shadowColor = UIColor.clearColor;
+    ap.titleTextAttributes = @{NSForegroundColorAttributeName: UIColor.whiteColor,
+                               NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]};
+    nav.navigationBar.standardAppearance = ap;
+    nav.navigationBar.scrollEdgeAppearance = ap;
+    nav.navigationBar.compactAppearance = ap;
+    nav.navigationBar.tintColor = PTAccent();
+    nav.navigationBar.barStyle = UIBarStyleBlack;
+    UIViewController *presenter = host;
+    while (presenter.presentedViewController) presenter = presenter.presentedViewController;
+    [presenter presentViewController:nav animated:YES completion:nil];
+}
+
+static const CGFloat PTEntryRowHeight = 60.0;
+static char kPTEntryRowKey, kPTEntryScrollKey, kPTEntryOrigInsetKey, kPTEntryOrigAdjustedKey;
+
+static UIScrollView *PTFindSettingsScrollView(UIView *root) {
+    UIScrollView *best = nil;
+    CGFloat bestArea = 0;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root];
+    while (queue.count) {
+        UIView *v = queue.lastObject;
+        [queue removeLastObject];
+        if (!v || v.hidden) continue;
+        if ([v isKindOfClass:UICollectionView.class] || [v isKindOfClass:UITableView.class]) {
+            CGFloat area = v.bounds.size.width * v.bounds.size.height;
+            if (area > bestArea) { bestArea = area; best = (UIScrollView *)v; }
+        }
+        for (UIView *sub in v.subviews) [queue addObject:sub];
+    }
+    return best;
+}
+
+static void PTLayoutSettingsEntry(UIViewController *vc) {
+    UIScrollView *scroll = objc_getAssociatedObject(vc, &kPTEntryScrollKey);
+    PTEntryRowView *row = objc_getAssociatedObject(vc, &kPTEntryRowKey);
+    if (!scroll || !row || !scroll.window) return;
+    if (row.superview != scroll) [scroll addSubview:row];
+    NSNumber *savedTop = objc_getAssociatedObject(scroll, &kPTEntryOrigAdjustedKey);
+    if (!savedTop) return;
+    CGFloat originalTop = savedTop.doubleValue;
+    CGFloat currentTop = scroll.adjustedContentInset.top;
+    CGFloat needed = originalTop + PTEntryRowHeight;
+    if (currentTop < needed - 0.5) {
+        UIEdgeInsets inset = scroll.contentInset;
+        inset.top += (needed - currentTop);
+        scroll.contentInset = inset;
+        if (scroll.contentOffset.y <= -currentTop + 1) {
+            scroll.contentOffset = CGPointMake(scroll.contentOffset.x, -scroll.adjustedContentInset.top);
+        }
+        currentTop = scroll.adjustedContentInset.top;
+    }
+    row.frame = CGRectMake(0, originalTop - currentTop, scroll.bounds.size.width, PTEntryRowHeight);
+}
+
+static void PTInstallSettingsEntry(UIViewController *vc) {
+    if (!vc) return;
+    UIScrollView *scroll = objc_getAssociatedObject(vc, &kPTEntryScrollKey);
+    if (!scroll) {
+        scroll = PTFindSettingsScrollView(vc.view);
+        if (!scroll) { PTLog(@"settings entry: collection view not found in %@", NSStringFromClass(vc.class)); return; }
+        objc_setAssociatedObject(vc, &kPTEntryScrollKey, scroll, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        UIEdgeInsets orig = scroll.contentInset;
+        objc_setAssociatedObject(scroll, &kPTEntryOrigInsetKey, [NSValue valueWithUIEdgeInsets:orig], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        CGFloat originalTop = scroll.adjustedContentInset.top;
+        objc_setAssociatedObject(scroll, &kPTEntryOrigAdjustedKey, @(originalTop), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        BOOL atTop = scroll.contentOffset.y <= -originalTop + 1;
+        PTEntryRowView *row = [[PTEntryRowView alloc] initWithFrame:CGRectZero];
+        __weak UIViewController *weakVC = vc;
+        row.onTap = ^{
+            UIViewController *host = weakVC;
+            if (host) PTPresentSettingsFrom(host);
+        };
+        objc_setAssociatedObject(vc, &kPTEntryRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(scroll, &kPTEntryRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        scroll.contentInset = UIEdgeInsetsMake(orig.top + PTEntryRowHeight, orig.left, orig.bottom, orig.right);
+        [scroll addSubview:row];
+        if (atTop) scroll.contentOffset = CGPointMake(scroll.contentOffset.x, -scroll.adjustedContentInset.top);
+        PTLog(@"settings entry: added to %@", NSStringFromClass(scroll.class));
+    }
+    PTLayoutSettingsEntry(vc);
+}
+
+static void PTSettingsViewDidAppear(id self, SEL _cmd) {
+    if (gOrigSettingsViewDidAppear) ((void (*)(id, SEL))gOrigSettingsViewDidAppear)(self, _cmd);
+    if (![self isKindOfClass:UIViewController.class]) return;
+    UIViewController *vc = (UIViewController *)self;
+    PTInstallSettingsEntry(vc);
+    dispatch_async(dispatch_get_main_queue(), ^{ PTLayoutSettingsEntry(vc); });
+}
+
+static void PTSettingsViewDidLayout(id self, SEL _cmd) {
+    if (gOrigSettingsViewDidLayout) ((void (*)(id, SEL))gOrigSettingsViewDidLayout)(self, _cmd);
+    if (![self isKindOfClass:UIViewController.class]) return;
+    UIViewController *vc = (UIViewController *)self;
+    if (!objc_getAssociatedObject(vc, &kPTEntryScrollKey)) PTInstallSettingsEntry(vc);
+    else PTLayoutSettingsEntry(vc);
+}
+
+__attribute__((constructor))
+static void ProstoTokRuntimeInitialize(void) {
+    @autoreleasepool {
+        NSBundle *bundle = NSBundle.mainBundle;
+        if (![bundle.bundleIdentifier isEqualToString:@"com.zhiliaoapp.musically"]) return;
+        NSString *version = [bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"";
+        NSString *build = [bundle objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"";
+        if (![version isEqualToString:PTTargetVersion]) {
+            NSLog(@"[Prosto Tok] runtime built for %@, host is %@ (%@), not loading", PTTargetVersion, version, build);
+            return;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ PTInstallHooks(); });
     }
 }
