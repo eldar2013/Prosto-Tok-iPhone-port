@@ -2,9 +2,9 @@
 
 ## Implemented
 
-The arm64 runtime checks the host bundle identifier and exact TikTok version (48.2.0), then installs a transparent UIKit overlay for the foreground window scene. A yellow floating PT launcher opens a graphite panel with yellow accents and the same section structure as the Android mod: «Основные», «Оформление», «Приколчик», «Дополнительно», «О проекте», «Авторство и исходный проект».
+The arm64 runtime checks the host bundle identifier and exact TikTok version (48.2.0). It installs a «Настройки Prosto Tok» row at the top of TikTok's `TTKSettingsViewController` (Settings and privacy). Tapping it opens a full-screen graphite menu with yellow accents and the Android-style sections: «Основные», «Оформление», «Приколчик», «О проекте», «Авторство и исходный проект». The floating PT launcher is disabled (`#if 0` legacy block) so it cannot intercept touches in TikTok.
 
-The panel controls are wired to real settings keys in `NSUserDefaults` suite `com.prostotok.runtime`. Feed filters read the settings when TikTok builds feed lists; the region profile updates locale/time-zone/carrier getters; avatar masks and rotation are applied to recognized avatar image views; weather uses a transparent emitter overlay. Export/import uses a versioned JSON file and `UIDocumentPickerViewController`; diagnostics shows hook status and the local log.
+Hot-path work was reduced to fix freezes while TikTok is in use: feed and region/avatar reads use an in-memory settings snapshot, global `UIImageView` layout/window swizzles were removed in favour of a bounded main-thread refresh timer, weather attaches to the current key window instead of an alert-level window, and region getters guard against recursion. The menu controls are wired to real settings keys in `NSUserDefaults` suite `com.prostotok.runtime`. Feed filters read the snapshot when TikTok builds feed lists; the region profile updates locale/time-zone/carrier getters; avatar masks and rotation are applied to recognized avatar image views; weather uses a transparent emitter overlay. Export/import uses a versioned JSON file and `UIDocumentPickerViewController`; diagnostics shows hook status and the local log.
 
 ## Not implemented
 

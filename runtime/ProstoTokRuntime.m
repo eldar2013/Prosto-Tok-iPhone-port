@@ -1726,7 +1726,7 @@ typedef NS_ENUM(NSInteger, PTPage) {
         _card = [UIView new];
         _card.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
         _card.layer.cornerRadius = 12;
-        if (@available(iOS 13.0, *)) _card.layer.cornerCurve = kCALayerCornerCurveContinuous;
+        if (@available(iOS 13.0, *)) _card.layer.cornerCurve = kCACornerCurveContinuous;
         [self addSubview:_card];
         _icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"music.note"]];
         _icon.tintColor = PTAccent();
